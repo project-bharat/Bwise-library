@@ -16,7 +16,7 @@ This checklist records behavior visible in the repository. â€œPresent in sourceâ
 | Due-date reminders | Capacitor local notifications | Present in source; device and permission tests required |
 | English, Hindi, and Marathi UI translations | `src/i18n/` | Present in source |
 | Google Drive account sync | No Drive OAuth or sync implementation | Not implemented |
-| Google Play Billing | No Billing library or purchase implementation | Not implemented |
+| Google Play Billing | Purchase plugin dependency is present; no configured products, app-level purchase flow, entitlement handling, or server verification | Not implemented |
 
 ## Release readiness
 
