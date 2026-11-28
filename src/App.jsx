@@ -7,10 +7,9 @@ import { libraryPremium } from './native/premium';
 import PremiumFlow from './components/PremiumFlow';
 import { isNative } from './native/storage';
 import { hideNativeSplash } from './native/init';
-import { requestInitialDevicePermissions } from './native/contacts';
 import { scheduleDueDateNotifications } from './native/dueNotifications';
 import { saveAndShareBlob, isShareCancel } from './native/files';
-import { formatDisplayDate, getStatusBadgeStyle, displayStatus, EMPTY_INITIAL_DATA } from './utils';
+import { getLocalDateKey, formatDisplayDate, getStatusBadgeStyle, displayStatus, EMPTY_INITIAL_DATA } from './utils';
 import { formatLocaleDate, formatLocaleNumber, setLanguage as persistLanguage } from './i18n';
 import { useTranslation } from './i18n/useTranslation';
 
@@ -30,7 +29,9 @@ import StatusUpdateModal from './components/modals/StatusUpdateModal';
 import PersonFormModal from './components/modals/PersonFormModal';
 import AdminConfigModal from './components/modals/AdminConfigModal';
 import WishlistFormModal from './components/modals/WishlistFormModal';
-import SyncSettingsModal from './components/modals/SyncSettingsModal';
+import AccountModal from './components/modals/AccountModal';
+import { libraryApi } from './native/libraryApi';
+import { initializeAccountAuth, observeAccount, signInWithGoogle, signOutAccount } from './native/accountAuth';
 
 export default function App() {
   const { t, language } = useTranslation();
@@ -158,7 +159,10 @@ export default function App() {
   const [personModal, setPersonModal] = useState(null);
   const [adminConfigModal, setAdminConfigModal] = useState(null);
   const [wishlistModal, setWishlistModal] = useState(null);
-  const [syncModal, setSyncModal] = useState(false);
+  const [accountModal, setAccountModal] = useState(false);
+  const [accountConfigured, setAccountConfigured] = useState(false);
+  const [accountSetupReason, setAccountSetupReason] = useState('');
+  const [accountUser, setAccountUser] = useState(null);
   const [restoreConfirmFile, setRestoreConfirmFile] = useState(null);
   const backupFileInputRef = useRef(null);
 
@@ -180,27 +184,16 @@ export default function App() {
     }, isSuccess ? 1200 : 3000);
   };
 
-  const fetchData = (force = false) => {
+  const fetchData = async () => {
     triggerStatus('Loading data...', false);
-    if (window.google && google.script && google.script.run) {
-      google.script.run
-        .withSuccessHandler(res => {
-          if (res && res.status === 'success') {
-            setAppData(res);
-            setBootSplash(false);
-            triggerStatus('Local data ready', true);
-          } else {
-            setBootSplash(false);
-          triggerStatus('Failed to load local data', false);
-          }
-        })
-        .withFailureHandler(err => {
-          setBootSplash(false);
-          triggerStatus('Local storage error: ' + (err.message || 'Check device storage'), false);
-        })
-        .getLibraryPayload(force);
-    } else {
-      setTimeout(() => { setBootSplash(false); triggerStatus('Local data ready', true); }, 600);
+    try {
+      const payload = await libraryApi.getPayload();
+      setAppData(payload);
+      setBootSplash(false);
+      triggerStatus(payload.recoveryNotice ? t(`legacy.${payload.recoveryNotice}`) : 'Local data ready', true);
+    } catch (error) {
+      setBootSplash(false);
+      triggerStatus('Local storage error: ' + (error.message || 'Check device storage'), false);
     }
   };
 
@@ -211,10 +204,29 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Request Android runtime permissions on first launch. The app remains usable if either is denied.
-    requestInitialDevicePermissions().catch(error => console.warn('[permissions] startup request failed', error));
     // Local-first startup: load the phone database without requiring a Google account or server.
-    fetchData(false);
+    fetchData();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = null;
+    initializeAccountAuth()
+      .then(({ configured, auth, reason }) => {
+        if (!active) return;
+        setAccountConfigured(configured);
+        setAccountSetupReason(reason);
+        if (auth) unsubscribe = observeAccount(setAccountUser);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setAccountSetupReason('initialization');
+        console.error('[auth] initialization failed', error);
+      });
+    return () => {
+      active = false;
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -229,6 +241,20 @@ export default function App() {
       return { ...previous, [key]: next };
     });
   };
+
+  const handleDeletePerson = async (name) => {
+    if (!window.confirm(t('reader.deleteConfirm', { name }))) return;
+    try {
+      const payload = await libraryApi.deletePerson(name);
+      setAppData(payload);
+      triggerStatus(t('reader.deleted'), true);
+    } catch (error) {
+      triggerStatus(t('reader.deleteFailed', {error: error.message}), false);
+    }
+  };
+
+  const handleGoogleSignIn = () => signInWithGoogle();
+  const handleGoogleSignOut = () => signOutAccount();
 
   // Contextual KPIs Tailored for Each Screen
   const currentKpis = useMemo(() => {
@@ -501,23 +527,15 @@ This is a gentle reminder regarding the books borrowed from my library:
     downloadPdfBlob(worker, fileName || 'Library_Report.pdf');
   };
 
-  const handleExportFullBackup = (shareTitle = t('export.backup')) => {
+  const handleExportFullBackup = async (shareTitle = t('export.backup')) => {
     setDrawerOpen(false);
     triggerStatus(t('export.backupPreparing'), false);
-    if (window.google && google.script && google.script.run) {
-      google.script.run
-        .withSuccessHandler((csvString) => {
-          const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
-          const fileName = `Library_Backup_${new Date().toISOString().split('T')[0]}.csv`;
-          saveAndShareBlob(blob, fileName, shareTitle)
-            .then(() => triggerStatus(t('export.backupDone'), true))
-            .catch((err) => {
-              if (isShareCancel(err)) triggerStatus(t('export.backupDone'), true);
-              else triggerStatus(t('export.backupFailed', { error: err?.message }), false);
-            });
-        })
-        .withFailureHandler((err) => triggerStatus(t('export.backupFailed', { error: err?.message }), false))
-        .exportAllSheetsBackupCsv();
+    try {
+      const csv = await libraryApi.exportFullBackup();
+      await saveAndShareBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `Library_Backup_${getLocalDateKey()}.csv`, shareTitle);
+      triggerStatus(t('export.backupDone'), true);
+    } catch (error) {
+      if (!isShareCancel(error)) triggerStatus(t('export.backupFailed', { error: error.message }), false);
     }
   };
 
@@ -525,32 +543,45 @@ This is a gentle reminder regarding the books borrowed from my library:
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     setDrawerOpen(false);
-    setRestoreConfirmFile(file);
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const text = String(reader.result || '');
+        const counts = libraryApi.previewFullBackup(text);
+        setRestoreConfirmFile({ fileName: file.name, text, counts });
+      } catch (error) {
+        triggerStatus('Restore failed: ' + error.message, false);
+        if (backupFileInputRef.current) backupFileInputRef.current.value = '';
+      }
+    };
+    reader.onerror = () => {
+      if (backupFileInputRef.current) backupFileInputRef.current.value = '';
+      triggerStatus('Restore failed: Unable to read the selected file', false);
+    };
+    reader.readAsText(file);
   };
 
   const executeRestore = () => {
     if (!restoreConfirmFile) return;
-    const file = restoreConfirmFile;
+    const backupText = restoreConfirmFile.text;
     setRestoreConfirmFile(null);
     triggerStatus('Restoring backup...', false);
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      if (window.google && google.script && google.script.run) {
-        google.script.run
-          .withSuccessHandler((payload) => {
-            if (backupFileInputRef.current) backupFileInputRef.current.value = '';
-            if (payload) setAppData(payload);
-            triggerStatus('Restored successfully!', true);
-          })
-          .withFailureHandler((err) => {
-            if (backupFileInputRef.current) backupFileInputRef.current.value = '';
-            triggerStatus('Restore failed: ' + err.message, false);
-          })
-          .importAllSheetsBackupCsv(event.target.result);
-      }
-    };
-    reader.readAsText(file);
+    libraryApi.importFullBackup(backupText)
+      .then(payload => {
+        setAppData(payload);
+        triggerStatus('Restored successfully!', true);
+      })
+      .catch(error => triggerStatus('Restore failed: ' + error.message, false))
+      .finally(() => {
+        if (backupFileInputRef.current) backupFileInputRef.current.value = '';
+      });
+  };
+
+  const handleSaveReadingGoal = async (goal) => {
+    const payload = await libraryApi.saveReadingGoal(goal);
+    setAppData(payload);
+    return payload;
   };
 
   const filteredBooks = useMemo(() => {
@@ -590,10 +621,7 @@ This is a gentle reminder regarding the books borrowed from my library:
     ];
   }, [appData.books, appData.config, appData.people]);
 
-  const localTodayKey = (() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  })();
+  const localTodayKey = getLocalDateKey();
   const dueDateKey = (value) => {
     const raw = String(value || '').trim();
     const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
@@ -605,11 +633,14 @@ This is a gentle reminder regarding the books borrowed from my library:
     }
     return '';
   };
-  const dueTodayBooks = (appData.books || []).filter(book =>
-    dueDateKey(book.promiseReturnDate) === localTodayKey &&
-    String(book.currentStatus || '').toUpperCase() === 'LENT' &&
-    String(book.personStatus || 'HOLDING').toUpperCase() === 'HOLDING' && Boolean(book.person)
-  );
+  const dueAlertBooks = (appData.books || [])
+    .filter(book => {
+      const dueDate = dueDateKey(book.promiseReturnDate);
+      return dueDate && dueDate <= localTodayKey &&
+        String(book.currentStatus || '').toUpperCase() === 'LENT' &&
+        String(book.personStatus || 'HOLDING').toUpperCase() === 'HOLDING' && Boolean(book.person);
+    })
+    .sort((left, right) => dueDateKey(left.promiseReturnDate).localeCompare(dueDateKey(right.promiseReturnDate)));
   const wishlistAlertCount = (appData.wishlist || []).filter(item => {
     const status = String(item.status || '').toUpperCase();
     return status.includes('NOT IN POSSESSION') || !status.includes('IN POSSESSION');
@@ -620,8 +651,8 @@ This is a gentle reminder regarding the books borrowed from my library:
   backRef.current = () => {
     if (premiumScreen) { setPremiumScreen(null); return true; }
     if (openBookFilter) { setOpenBookFilter(null); return true; }
-    if (syncModal) { setSyncModal(false); return true; }
     if (restoreConfirmFile) { setRestoreConfirmFile(null); return true; }
+    if (accountModal) { setAccountModal(false); return true; }
     if (wishlistModal) { setWishlistModal(null); return true; }
     if (adminConfigModal) { setAdminConfigModal(null); return true; }
     if (personModal) { setPersonModal(null); return true; }
@@ -722,12 +753,23 @@ This is a gentle reminder regarding the books borrowed from my library:
         }}
         onExportBackup={() => handleExportFullBackup(t('export.backup'))}
         onRestoreClick={() => { if (backupFileInputRef.current) { backupFileInputRef.current.value = ''; backupFileInputRef.current.click(); } }}
-        onSyncSettings={() => { setDrawerOpen(false); setSyncModal(true); }}
+        onAccount={() => { setDrawerOpen(false); setAccountModal(true); }}
         onCallDeveloper={() => handleDirectDial('917218838122')}
       />
       <PremiumFlow key={premiumScreen ? 'open' : 'closed'} screen={premiumScreen} onScreen={setPremiumScreen}
         state={premiumState} onState={setPremiumState} onRestored={setAppData} />
       <input type="file" accept="*/*,.csv,text/csv,application/csv,application/vnd.ms-excel,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('legacy.Select library backup CSV')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
+
+      {accountModal && (
+        <AccountModal
+          configured={accountConfigured}
+          setupReason={accountSetupReason}
+          user={accountUser}
+          onClose={() => setAccountModal(false)}
+          onSignIn={handleGoogleSignIn}
+          onSignOut={handleGoogleSignOut}
+        />
+      )}
 
       <div className="flex-1 flex flex-col pt-[60px] pb-28">
 
@@ -842,7 +884,7 @@ This is a gentle reminder regarding the books borrowed from my library:
             </button>
             <button onClick={() => setAlertsOpen(value => !value)} className="relative p-2 text-white hover:opacity-80 active:scale-95 transition-all text-sm" title={t('legacy.Notifications and reminders')} aria-label={t('legacy.Notifications')}>
               <i className="fa-regular fa-bell"></i>
-              {(dueTodayBooks.length + wishlistAlertCount > 0) && <span className="absolute right-0 top-0 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">{Math.min(99, dueTodayBooks.length + wishlistAlertCount)}</span>}
+              {(dueAlertBooks.length + wishlistAlertCount > 0) && <span className="absolute right-0 top-0 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">{Math.min(99, dueAlertBooks.length + wishlistAlertCount)}</span>}
             </button>
             <button onClick={() => setDrawerOpen(true)} className="p-2 text-white hover:opacity-80 active:scale-95 transition-all text-base" title={t('legacy.Open Menu')}>
               <i className="fa-solid fa-bars"></i>
@@ -856,26 +898,36 @@ This is a gentle reminder regarding the books borrowed from my library:
               <h3 className="text-xs font-black uppercase tracking-wide">{t('legacy.Notifications')}</h3>
               <button onClick={() => setAlertsOpen(false)} aria-label={t('legacy.Close notifications')}><i className="fa-solid fa-xmark"></i></button>
             </div>
-            {dueTodayBooks.length > 0 && <div className="p-3 border-b border-sand/40 space-y-2">
-              <p className="text-[10px] font-black uppercase text-rose-700">{t('counts.dueToday', { count: formatKpiNumber(dueTodayBooks.length) })}</p>
-              {dueTodayBooks.slice(0, 5).map(book => {
+            {dueAlertBooks.length > 0 && <div className="p-3 border-b border-sand/40 space-y-2">
+              <p className="text-[10px] font-black uppercase text-rose-700">{t('counts.dueLoans', { count: formatKpiNumber(dueAlertBooks.length) })}</p>
+              {dueAlertBooks.slice(0, 5).map(book => {
                 const reader = (appData.people || []).find(p => String(p.name || '').toLowerCase() === String(book.person || '').toLowerCase());
                 const phone = String(reader?.phone || '').replace(/\D/g, '');
-                const message = `Hi ${book.person}, the book \"${book.title}\" borrowed from my library is due today (${localTodayKey}). Please return it when convenient. Thank you!`;
+                const dueDate = dueDateKey(book.promiseReturnDate);
+                const isOverdue = dueDate < localTodayKey;
+                const message = t(isOverdue ? 'legacy.WhatsApp overdue reminder' : 'legacy.WhatsApp due reminder', {
+                  reader: book.person,
+                  title: book.title,
+                  dueDate
+                });
                 const waUrl = phone ? `https://wa.me/${phone.length === 10 ? '91' : ''}${phone}?text=${encodeURIComponent(message)}` : `https://wa.me/?text=${encodeURIComponent(message)}`;
                 return <div key={book.id} className="flex items-center justify-between gap-2">
                   <button className="min-w-0 flex-1 text-left" onClick={() => { setSelectedBook(book); setActiveTab('bookDetail'); setAlertsOpen(false); }}>
-                    <span className="block text-[11px] font-bold truncate">{book.title}</span><span className="block text-[10px] text-stone-500 truncate">{t('legacy.Held by')} {book.person}</span>
+                    <span className="block text-[11px] font-bold truncate">{book.title}</span>
+                    <span className="block text-[10px] text-stone-500 truncate">{t('legacy.Held by')} {book.person}</span>
+                    <span className={`block text-[10px] font-bold ${isOverdue ? 'text-rose-700' : 'text-amber-700'}`}>
+                      {isOverdue ? t('legacy.Overdue · {{date}}', { date: dueDate }) : t('legacy.Due today')}
+                    </span>
                   </button>
                   <button onClick={() => { window.open(waUrl, '_blank'); setAlertsOpen(false); }} className="shrink-0 rounded-full bg-emerald-600 text-white px-2.5 py-1.5 text-[10px] font-bold"><i className="fa-brands fa-whatsapp mr-1"></i>{t('legacy.Remind')}</button>
                 </div>;
               })}
             </div>}
             <button onClick={() => { setActiveTab('wishlist'); setAlertsOpen(false); }} className="w-full p-3 text-left flex items-center justify-between hover:bg-sand/20">
-              <span><span className="block text-[11px] font-bold">{t('legacy.Wishlist')}</span><span className="block text-[10px] text-stone-500">You have {wishlistAlertCount} item{wishlistAlertCount === 1 ? '' : 's'} to get.</span></span>
+              <span><span className="block text-[11px] font-bold">{t('legacy.Wishlist')}</span><span className="block text-[10px] text-stone-500">{t('legacy.You have {{count}} items to get.', { count: wishlistAlertCount })}</span></span>
               <i className="fa-solid fa-chevron-right text-stone-400"></i>
             </button>
-            {dueTodayBooks.length === 0 && wishlistAlertCount === 0 && <p className="p-4 text-center text-xs text-stone-500">{t('legacy.You’re all caught up.')}</p>}
+            {dueAlertBooks.length === 0 && wishlistAlertCount === 0 && <p className="p-4 text-center text-xs text-stone-500">{t('legacy.You’re all caught up.')}</p>}
           </div>
         )}
 
@@ -930,7 +982,7 @@ This is a gentle reminder regarding the books borrowed from my library:
           )}
 
           {activeTab === 'shelfCheck' && <ShelfCheck books={appData.books || []} onAdd={book => setBookModal({isNew: true, book})} />}
-          {activeTab === 'readingYear' && <><ReadingYear books={appData.books || []} /><BrandingFooter onCallDeveloper={() => handleDirectDial('917218838122')} /></>}
+          {activeTab === 'readingYear' && <><ReadingYear books={appData.books || []} completions={appData.readingCompletions || []} readingGoal={appData.config.readingGoal} onSaveGoal={handleSaveReadingGoal} /><BrandingFooter onCallDeveloper={() => handleDirectDial('917218838122')} /></>}
 
           {/* TAB 1: HOME (CONNECTS FILTERS & SEARCH DIRECTLY TO SUMMARY TABLES) */}
           {activeTab === 'home' && (
@@ -1351,7 +1403,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                                     <i className="fa-solid fa-pen"></i>
                                   </button>
                                   <button
-                                    onClick={() => { if (window.confirm(t('reader.deleteConfirm', { name: p.name }))) google.script.run.withSuccessHandler(payload => { if (payload) setAppData(payload); triggerStatus(t('reader.deleted'), true); }).withFailureHandler(err => triggerStatus(t('reader.deleteFailed', { error: err?.message }), false)).deletePerson(p.name); }}
+                                    onClick={() => handleDeletePerson(p.name)}
                                     className="w-7 h-7 flex items-center justify-center text-rose-700 text-xs active:scale-90"
                                     title={t('legacy.Delete reader')}
                                   >
@@ -1626,6 +1678,8 @@ This is a gentle reminder regarding the books borrowed from my library:
                   {t('legacy.Wishlist')}
                 </span>
               </button>
+
+
             </>
           );
         })()}
@@ -1641,7 +1695,7 @@ This is a gentle reminder regarding the books borrowed from my library:
           onSuccess={(payload) => {
             setBookModal(null);
             if (payload) setAppData(payload);
-            else fetchData(true);
+            else fetchData();
             triggerStatus(bookModal.isNew ? 'New book added!' : 'Book details saved!', true);
           }}
         />
@@ -1650,12 +1704,13 @@ This is a gentle reminder regarding the books borrowed from my library:
         <StatusUpdateModal
           book={statusModal.book}
           people={appData.people}
+          config={appData.config}
           onAddReader={() => setPersonModal({ isNew: true, person: {} })}
           onClose={() => setStatusModal(null)}
           onSuccess={(payload) => {
             setStatusModal(null);
             if (payload) setAppData(payload);
-            else fetchData(true);
+            else fetchData();
             triggerStatus('Status & custody updated!', true);
           }}
         />
@@ -1668,7 +1723,7 @@ This is a gentle reminder regarding the books borrowed from my library:
           onSuccess={(payload) => {
             setPersonModal(null);
             if (payload) setAppData(payload);
-            else fetchData(true);
+            else fetchData();
             triggerStatus(personModal.isNew ? 'Reader added!' : 'Reader updated!', true);
           }}
         />
@@ -1681,7 +1736,7 @@ This is a gentle reminder regarding the books borrowed from my library:
           onSuccess={(payload) => {
             setAdminConfigModal(null);
             if (payload) setAppData(payload);
-            else fetchData(true);
+            else fetchData();
             triggerStatus('Configuration saved!', true);
           }}
         />
@@ -1696,19 +1751,8 @@ This is a gentle reminder regarding the books borrowed from my library:
           onSuccess={(payload) => {
             setWishlistModal(null);
             if (payload) setAppData(payload);
-            else fetchData(true);
+            else fetchData();
             triggerStatus(wishlistModal.isNew ? 'Wishlist book added!' : 'Wishlist item updated!', true);
-          }}
-        />
-      )}
-
-      {syncModal && (
-        <SyncSettingsModal
-          onClose={() => setSyncModal(false)}
-          onSuccess={(payload) => {
-            setSyncModal(false);
-            if (payload) setAppData(payload);
-            triggerStatus('Google Sheet connected!', true);
           }}
         />
       )}
@@ -1722,7 +1766,14 @@ This is a gentle reminder regarding the books borrowed from my library:
               <h3 className="text-sm font-black uppercase tracking-wide">{t('legacy.Restore Database')}</h3>
             </div>
             <p className="text-xs text-charcoal font-medium">
-              {t('legacy.Restoring')} <b>{restoreConfirmFile.name}</b> will replace this phone’s books, reader records, configuration, and wishlist data.
+              {t('legacy.Restoring')} <b>{restoreConfirmFile.fileName}</b> will replace this phone’s books, reader records, configuration, and wishlist data.
+            </p>
+            <p className="rounded-lg bg-sand/20 p-2 text-xs font-bold text-forest">
+              {t('legacy.Backup contents: {{books}} books, {{people}} readers, and {{wishlist}} wishlist items.', {
+                books: restoreConfirmFile.counts.books,
+                people: restoreConfirmFile.counts.people,
+                wishlist: restoreConfirmFile.counts.wishlist
+              })}
             </p>
             <p className="text-[11px] text-stone-500 italic">
               {t('legacy.Are you sure you want to proceed with this restore operation?')}

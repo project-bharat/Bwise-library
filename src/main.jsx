@@ -18,11 +18,9 @@ import './index.css';
 
 import App from './App';
 import { t } from './i18n';
-import { installGasShim } from './native/gasShim';
 import { initNative } from './native/init';
 
 window.html2pdf = html2pdf;
-installGasShim();      // legacy UI API shape -> local-first on-device database
 initNative();          // status bar, external links, splash
 
 class AppRenderBoundary extends React.Component {

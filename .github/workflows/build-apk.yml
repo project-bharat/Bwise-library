@@ -14,29 +14,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # optional build-time defaults (users can still change them in-app: menu > Sync Settings)
       GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
-      VITE_GAS_URL: ${{ vars.GAS_URL }}
-      VITE_GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
       - name: Install JS dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+
+      - name: Run focused tests
+        run: npm test
 
       - name: Install Pillow
         run: pip install pillow
