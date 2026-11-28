@@ -1,3 +1,4 @@
+import { displayValue } from './i18n';
 import { categoryLabel } from './genres';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import html2pdf from 'html2pdf.js';
@@ -39,6 +40,12 @@ export default function App() {
     numberingSystem: language === 'en' ? 'latn' : 'deva',
   }, language);
   const [appData, setAppData] = useState(EMPTY_INITIAL_DATA);
+  const shelfReturn = useRef('');
+  const authorNames = useMemo(() => [...new Set([...(appData.books || []), ...(appData.wishlist || [])]
+    .map(item => item.author?.trim()).filter(name => name && name !== 'Unknown'))].sort(), [appData.books, appData.wishlist]);
+  function leaveBookDetails() {
+    setActiveTab(shelfReturn.current ? 'shelfCheck' : 'books');
+  }
   const pendingEditions = (appData.books || []).filter(book => book.metadataStatus === 'pending').length;
   useEffect(() => {
     if (!pendingEditions) return;
@@ -70,6 +77,7 @@ export default function App() {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [loadingState, setLoadingState] = useState({ text: 'Loading data...', visible: true, isSuccess: false });
   const [activeTab, setActiveTab] = useState('home');
+  useEffect(() => { if (activeTab !== 'shelfCheck' && activeTab !== 'bookDetail') shelfReturn.current = ''; }, [activeTab]);
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [selectedBook, setSelectedBook] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -132,8 +140,8 @@ export default function App() {
     if (!titleText) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(titleText)
-        .then(() => triggerStatus('Title copied!', true))
-        .catch(() => triggerStatus('Copied: ' + titleText, true));
+        .then(() => triggerStatus(t('legacy.Copied'), true))
+        .catch(() => triggerStatus(t('legacy.Copied') + ' ' + titleText, true));
     } else {
       const ta = document.createElement('textarea');
       ta.value = titleText;
@@ -141,7 +149,7 @@ export default function App() {
       ta.select();
       document.execCommand('copy');
       document.body.removeChild(ta);
-      triggerStatus('Title copied!', true);
+      triggerStatus(t('legacy.Copied'), true);
     }
   };
 
@@ -168,15 +176,12 @@ export default function App() {
 
   // Bottom Message Toast: Stays permanently visible while loading; auto-dismisses only on completion or error
   const statusTimerRef = useRef(null);
-  const triggerStatus = (text, isSuccess = false) => {
+  const triggerStatus = (text, isSuccess = false, pending = false) => {
     if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
-    setLoadingState({ text, visible: true, isSuccess });
+    setLoadingState({ text: displayValue(text), visible: true, isSuccess });
 
     // If loading (not success and no error keyword), KEEP SHOWING INDEFINITELY until finished
-    const isError = text.toLowerCase().includes('error') || text.toLowerCase().includes('failed');
-    if (!isSuccess && !isError) {
-      return; // Do not auto-dismiss while operation is running!
-    }
+    if (pending) return;
 
     // Only dismiss when operation finishes (success: 1200ms, error: 3000ms)
     statusTimerRef.current = setTimeout(() => {
@@ -185,7 +190,7 @@ export default function App() {
   };
 
   const fetchData = async () => {
-    triggerStatus('Loading data...', false);
+    triggerStatus(t('legacy.Loading data...'), false, true);
     try {
       const payload = await libraryApi.getPayload();
       setAppData(payload);
@@ -193,7 +198,7 @@ export default function App() {
       triggerStatus(payload.recoveryNotice ? t(`legacy.${payload.recoveryNotice}`) : 'Local data ready', true);
     } catch (error) {
       setBootSplash(false);
-      triggerStatus('Local storage error: ' + (error.message || 'Check device storage'), false);
+      triggerStatus(t('values.Storage error') + ' · ' + error.message, false);
     }
   };
 
@@ -380,17 +385,17 @@ export default function App() {
     window.location.href = `tel:0${String(phone).replace(/\D/g, '').slice(-10)}`;
   };
 
+  function loanReminder(reader, book) {
+    const date = dueDateKey(book.promiseReturnDate);
+    const key = !date ? 'values.Borrowed reminder' : date < localTodayKey ? 'legacy.WhatsApp overdue reminder'
+      : date === localTodayKey ? 'legacy.WhatsApp due reminder' : 'values.Due reminder';
+    return t(key, {reader, title: book.title, dueDate: formatDisplayDate(date)});
+  }
   const handleSendWhatsAppReminder = (borrowerName, book) => {
     if (!book) return;
     const borrower = (appData.people || []).find(p => String(p.name || '').toLowerCase() === String(borrowerName || '').toLowerCase());
     const phone = borrower ? String(borrower.phone || '').replace(/\D/g, '') : '';
-    const d = new Date();
-    d.setDate(d.getDate() + 5);
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    const dueDate = `${String(d.getDate()).padStart(2, '0')}-${months[d.getMonth()]}-${d.getFullYear()}`;
-    const authorStr = (book.author && book.author !== book.title) ? ` by ${book.author}` : '';
-    const catStr = (book.category && book.category !== book.title) ? ` (${categoryLabel(book.category)})` : '';
-    const msg = `Hi ${borrowerName}, you have borrowed "${book.title}"${authorStr}${catStr} from my library. Please return it by ${dueDate}. Thank you!`;
+    const msg = loanReminder(borrowerName, book);
     const waUrl = phone ? `https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.location.href = waUrl; // Follow the WhatsApp universal link so Android can open the installed app.
   };
@@ -399,22 +404,8 @@ export default function App() {
     if (!personObj) return;
     const phone = personObj.phone ? String(personObj.phone).replace(/\D/g, '') : '';
     const holdingBooks = (personObj.records || []).filter(r => (r.personStatus || '').toUpperCase() === 'HOLDING');
-    if (holdingBooks.length === 0) {
-      return alert('No books are currently marked as holding for this reader.');
-    }
-    const d = new Date();
-    d.setDate(d.getDate() + 5);
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    const returnDue = `${String(d.getDate()).padStart(2, '0')}-${months[d.getMonth()]}-${d.getFullYear()}`;
-
-    let msg = `Hi ${personObj.name},
-This is a gentle reminder regarding the books borrowed from my library:
-`;
-    holdingBooks.forEach((b, idx) => {
-      msg += `${idx + 1}. "${b.title}" (Due: ${formatDisplayDate(b.promiseReturnDate) || returnDue})
-`;
-    });
-    msg += `Please return them by ${returnDue}. Thank you!`;
+    if (!holdingBooks.length) return alert(t('values.No loans'));
+    const msg = holdingBooks.map(book => loanReminder(personObj.name, book)).join('\n');
 
     const waUrl = phone
       ? `https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(msg)}`
@@ -425,7 +416,7 @@ This is a gentle reminder regarding the books borrowed from my library:
   const handleExportPdf = async (elementId, fileName, titleText) => {
     const sourceEl = document.getElementById(elementId);
     if (!sourceEl) return;
-    triggerStatus(t('export.formatting'), false);
+    triggerStatus(t('export.formatting'), false, true);
 
     const clone = sourceEl.cloneNode(true);
     clone.querySelectorAll('table').forEach(table => {
@@ -529,7 +520,7 @@ This is a gentle reminder regarding the books borrowed from my library:
 
   const handleExportFullBackup = async (shareTitle = t('export.backup')) => {
     setDrawerOpen(false);
-    triggerStatus(t('export.backupPreparing'), false);
+    triggerStatus(t('export.backupPreparing'), false, true);
     try {
       const csv = await libraryApi.exportFullBackup();
       await saveAndShareBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `Library_Backup_${getLocalDateKey()}.csv`, shareTitle);
@@ -550,13 +541,13 @@ This is a gentle reminder regarding the books borrowed from my library:
         const counts = libraryApi.previewFullBackup(text);
         setRestoreConfirmFile({ fileName: file.name, text, counts });
       } catch (error) {
-        triggerStatus('Restore failed: ' + error.message, false);
+        triggerStatus(t('values.Could not restore: {{error}}', {error: error.message}), false);
         if (backupFileInputRef.current) backupFileInputRef.current.value = '';
       }
     };
     reader.onerror = () => {
       if (backupFileInputRef.current) backupFileInputRef.current.value = '';
-      triggerStatus('Restore failed: Unable to read the selected file', false);
+      triggerStatus(t('values.Could not read the file'), false);
     };
     reader.readAsText(file);
   };
@@ -565,14 +556,14 @@ This is a gentle reminder regarding the books borrowed from my library:
     if (!restoreConfirmFile) return;
     const backupText = restoreConfirmFile.text;
     setRestoreConfirmFile(null);
-    triggerStatus('Restoring backup...', false);
+    triggerStatus(t('values.Restoring backup...'), false, true);
 
     libraryApi.importFullBackup(backupText)
       .then(payload => {
         setAppData(payload);
         triggerStatus('Restored successfully!', true);
       })
-      .catch(error => triggerStatus('Restore failed: ' + error.message, false))
+      .catch(error => triggerStatus(t('values.Could not restore: {{error}}', {error: error.message}), false))
       .finally(() => {
         if (backupFileInputRef.current) backupFileInputRef.current.value = '';
       });
@@ -660,7 +651,7 @@ This is a gentle reminder regarding the books borrowed from my library:
     if (bookModal) { setBookModal(null); return true; }
     if (drawerOpen) { setDrawerOpen(false); return true; }
     if (searchQuery) { setSearchQuery(''); return true; }
-    if (activeTab === 'bookDetail') { setActiveTab('books'); return true; }
+    if (activeTab === 'bookDetail') { leaveBookDetails(); return true; }
     if (activeTab === 'personDetail') { setActiveTab('persons'); return true; }
     if (activeTab === 'tagView') { setActiveTab('books'); setSelectedTag(null); return true; }
     if (activeTab !== 'home') { setActiveTab('home'); return true; }
@@ -740,7 +731,7 @@ This is a gentle reminder regarding the books borrowed from my library:
         isPro={premiumState.pro}
         onPremium={() => { setDrawerOpen(false); setPremiumScreen(premiumState.pro ? 'cloud' : 'plans'); }}
         onCloudBackup={() => { setDrawerOpen(false); setPremiumScreen('cloud'); }}
-        profile={premiumState}
+        profile={{...premiumState, name: accountUser?.displayName || premiumState.name, photo: accountUser?.photoURL || premiumState.photo}}
         onShelfCheck={() => { setDrawerOpen(false); setActiveTab('shelfCheck'); }}
         onReadingYear={() => { setDrawerOpen(false); setActiveTab('readingYear'); }}
         onCatalog={async format => {
@@ -843,7 +834,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                             <p className="text-[11px] font-black truncate text-forest leading-tight">{b.title}</p>
                             <p className="text-[9px] text-stone-500 truncate">{b.author} • {categoryLabel(b.category)}</p>
                           </div>
-                          <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-sand/30 text-stone-700">{b.location}</span>
+                          <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-sand/30 text-stone-700">{displayValue(b.location)}</span>
                         </div>
                       ))}
 
@@ -867,7 +858,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                               <p className="text-[9px] text-stone-500">{p.phone || 'Reader'}</p>
                             </div>
                             <span className={`text-[8.5px] font-black px-1.5 py-0.5 rounded ${holdingCount > 0 ? 'bg-amber-200 text-amber-900' : 'bg-stone-200 text-stone-700'}`}>
-                              {holdingCount} Holding
+                              {formatKpiNumber(holdingCount)} {t('legacy.Holding')}
                             </span>
                           </div>
                         );
@@ -981,7 +972,9 @@ This is a gentle reminder regarding the books borrowed from my library:
             />
           )}
 
-          {activeTab === 'shelfCheck' && <ShelfCheck books={appData.books || []} onAdd={book => setBookModal({isNew: true, book})} />}
+          {activeTab === 'shelfCheck' && <ShelfCheck previousQuery={shelfReturn.current} onOpen={(book, query) => {
+            shelfReturn.current = query; setSelectedBook(book); setActiveTab('bookDetail');
+          }} books={appData.books || []} onAdd={book => setBookModal({isNew: true, book})} />}
           {activeTab === 'readingYear' && <><ReadingYear books={appData.books || []} completions={appData.readingCompletions || []} readingGoal={appData.config.readingGoal} onSaveGoal={handleSaveReadingGoal} /><BrandingFooter onCallDeveloper={() => handleDirectDial('917218838122')} /></>}
 
           {/* TAB 1: HOME (CONNECTS FILTERS & SEARCH DIRECTLY TO SUMMARY TABLES) */}
@@ -1089,7 +1082,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                               </p>
                             </td>
                             <td className="px-1.5 py-2 text-[10px]" onClick={(e) => { e.stopPropagation(); setBookModal({ isNew: false, book: b }); }} title={t('legacy.Edit Book Details')}>
-                              <p className="font-semibold text-stone-700 truncate hover:text-ochre">{b.initialStatus || '-'}</p>
+                              <p className="font-semibold text-stone-700 truncate hover:text-ochre">{displayValue(b.initialStatus) || '-'}</p>
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.bookInDate)}</p>
                             </td>
                             <td className="px-1.5 py-2" onClick={(e) => { e.stopPropagation(); setStatusModal({ book: b }); }} title={t('legacy.Edit Status / Lending')}>
@@ -1098,11 +1091,11 @@ This is a gentle reminder regarding the books borrowed from my library:
                               </span>
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.eventDate)}</p>
                               {b.currentStatus === 'LENT' && b.promiseReturnDate && (
-                                <p className="text-[8px] text-rose-700 font-bold mt-0.5 truncate">Due: {formatDisplayDate(b.promiseReturnDate)}</p>
+                                <p className="text-[8px] text-rose-700 font-bold mt-0.5 truncate">{t('legacy.Due:')} {formatDisplayDate(b.promiseReturnDate)}</p>
                               )}
                             </td>
                             <td className="px-2 py-2 text-[10px]">
-                              <span className="font-bold text-stone-700 truncate block">{b.location}</span>
+                              <span className="font-bold text-stone-700 truncate block">{displayValue(b.location)}</span>
                               {b.person && <p className="text-[8px] text-forest truncate">@{b.person}</p>}
                             </td>
                           </tr>
@@ -1289,7 +1282,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                                       >
                                         {categoryLabel(w.category) || t('legacy.General')}
                                       </button>
-                                      <span className="text-[9px] text-stone-500 mt-0.5 block truncate">{w.language || t('legacy.English')}</span>
+                                      <span className="text-[9px] text-stone-500 mt-0.5 block truncate">{displayValue(w.language) || t('legacy.English')}</span>
                                     </td>
                                     <td className="px-2 py-2 text-right">
                                       <span className={`text-[9.5px] font-black uppercase tracking-wider ${isAvailable ? 'text-emerald-700' : 'text-purple-700'}`}>
@@ -1326,7 +1319,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                         : 'bg-alabaster text-stone-600 hover:bg-sand/30 border border-sand/40'
                     }`}
                   >
-                    {st}
+                    {displayValue(st)}
                   </button>
                 ))}
               </div>
@@ -1505,7 +1498,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                           String(b[selectedTag.type] || '').trim().toLowerCase() === String(selectedTag.value).trim().toLowerCase()
                         );
                         if (tagBooks.length === 0) {
-                          return <tr><td colSpan="4" className="text-center py-8 text-stone-400 text-xs">No matching books for this {selectedTag.type}.</td></tr>;
+                          return <tr><td colSpan="4" className="text-center py-8 text-stone-400 text-xs">{t('legacy.No matching records')}</td></tr>;
                         }
                         return tagBooks.map(b => (
                           <tr
@@ -1544,7 +1537,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                               </p>
                             </td>
                             <td className="px-1.5 py-2 text-[10px]" onClick={(e) => { e.stopPropagation(); setBookModal({ isNew: false, book: b }); }}>
-                              <p className="font-semibold text-stone-700 truncate hover:text-ochre">{b.initialStatus || '-'}</p>
+                              <p className="font-semibold text-stone-700 truncate hover:text-ochre">{displayValue(b.initialStatus) || '-'}</p>
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.bookInDate)}</p>
                             </td>
                             <td className="px-1.5 py-2" onClick={(e) => { e.stopPropagation(); setStatusModal({ book: b }); }}>
@@ -1554,7 +1547,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.eventDate)}</p>
                             </td>
                             <td className="px-2 py-2 text-[10px]">
-                              <span className="font-bold text-stone-700 truncate block">{b.location}</span>
+                              <span className="font-bold text-stone-700 truncate block">{displayValue(b.location)}</span>
                               {b.person && <p className="text-[8px] text-forest truncate">@{b.person}</p>}
                             </td>
                           </tr>
@@ -1573,7 +1566,7 @@ This is a gentle reminder regarding the books borrowed from my library:
             <BookJourneyPage
               onUpdated={setAppData}
               book={(appData.books || []).find(b => b.id === selectedBook.id) || selectedBook}
-              onBack={() => setActiveTab('books')}
+              onBack={leaveBookDetails}
               onEditDetails={() => setBookModal({ isNew: false, book: (appData.books || []).find(b => b.id === selectedBook.id) || selectedBook })}
               onEditStatus={() => setStatusModal({ book: (appData.books || []).find(b => b.id === selectedBook.id) || selectedBook })}
               onNavigateToPerson={(personName) => {
@@ -1688,6 +1681,7 @@ This is a gentle reminder regarding the books borrowed from my library:
       {/* MID-CENTER MODALS WITH EXPLICIT FEEDBACK */}
       {bookModal && (
         <BookDetailsModal
+          authors={authorNames}
           isNew={bookModal.isNew}
           initial={bookModal.book}
           config={appData.config}
@@ -1744,6 +1738,7 @@ This is a gentle reminder regarding the books borrowed from my library:
 
       {wishlistModal && (
         <WishlistFormModal
+          authors={authorNames}
           isNew={wishlistModal.isNew}
           initial={wishlistModal.item}
           config={appData.config}
@@ -1766,7 +1761,7 @@ This is a gentle reminder regarding the books borrowed from my library:
               <h3 className="text-sm font-black uppercase tracking-wide">{t('legacy.Restore Database')}</h3>
             </div>
             <p className="text-xs text-charcoal font-medium">
-              {t('legacy.Restoring')} <b>{restoreConfirmFile.fileName}</b> will replace this phone’s books, reader records, configuration, and wishlist data.
+              <b>{restoreConfirmFile.fileName}</b> · {t('values.Restoring this file will replace your library.')}
             </p>
             <p className="rounded-lg bg-sand/20 p-2 text-xs font-bold text-forest">
               {t('legacy.Backup contents: {{books}} books, {{people}} readers, and {{wishlist}} wishlist items.', {

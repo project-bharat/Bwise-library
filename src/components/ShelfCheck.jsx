@@ -1,3 +1,4 @@
+import { displayValue } from '../i18n';
 import React, { useState } from 'react';
 import { canScan, scanEdition } from '../native/shelfScanner';
 import { useTranslation } from '../i18n/useTranslation';
@@ -6,10 +7,10 @@ import { isbn13 } from '../isbn';
 
 const fold = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 const button = 'rounded-xl px-4 py-2.5 font-bold disabled:opacity-50';
-export default function ShelfCheck({ books, onAdd }) {
+export default function ShelfCheck({ books, onAdd, onOpen, previousQuery }) {
   const { t } = useTranslation();
-  const [input, setInput] = useState('');
-  const [query, setQuery] = useState('');
+  const [input, setInput] = useState(previousQuery || '');
+  const [query, setQuery] = useState(previousQuery || '');
   const [error, setError] = useState('');
   const [scanning, setScanning] = useState(false);
   const edition = isbn13(query);
@@ -39,7 +40,7 @@ export default function ShelfCheck({ books, onAdd }) {
   }
   function results(label, items) {
     return items.length > 0 && <section className="space-y-2"><h2 className="font-bold text-emerald-800"><i className="fa-solid fa-bookmark mr-2" />{t('shelf.' + label)}</h2>{items.map(book =>
-      <article key={book.id} className="rounded-xl bg-white p-3"><b>{book.title}</b><p>{book.author}</p><p>{[book.location, book.currentStatus, book.person].filter(Boolean).join(' · ')}</p>
+      <article key={book.id} className="rounded-xl bg-white p-3"><button className="block w-full text-left" onClick={() => onOpen(book, query)}><b>{book.title}</b><p>{book.author}</p><p>{[displayValue(book.location), displayValue(book.currentStatus), book.person].filter(Boolean).join(' · ')}</p></button>
         <button className="mt-2 font-bold text-ochre" onClick={() => add(book)}>{t('shelf.copy')}</button></article>)}</section>;
   }
   return <section className="space-y-4 text-forest"><h1 className="flex items-center gap-3 text-xl font-black"><i className="fa-solid fa-book-open text-ochre" />{t('shelf.title')}</h1>

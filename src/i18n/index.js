@@ -29,6 +29,7 @@ export function subscribeLanguage(listener) {
 }
 
 function resolveKey(resource, key) {
+  if (String(key).startsWith('values.')) return resource.values?.[key.slice(7)];
   if (String(key).startsWith('legacy.')) return resource.legacy?.[key.slice(7)];
   return String(key).split('.').reduce((value, part) => value && value[part], resource);
 }
@@ -54,4 +55,14 @@ export function formatLocaleDate(value, options = { dateStyle: 'medium' }, langu
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return String(value ?? '');
   return new Intl.DateTimeFormat(getLocale(language), options).format(date);
+}
+
+const knownLabels = new Map();
+for (const section of ['legacy', 'values']) {
+  for (const key of Object.keys(en[section])) knownLabels.set(key.toLowerCase(), section + '.' + key);
+}
+
+export function displayValue(value) {
+  const key = knownLabels.get(String(value ?? '').toLowerCase());
+  return key ? t(key) : value;
 }

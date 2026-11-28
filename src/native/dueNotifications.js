@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Preferences } from '@capacitor/preferences';
@@ -56,7 +57,7 @@ export async function registerDueNotificationActions() {
         id: ACTION_TYPE,
         actions: [
           { id: 'whatsapp', title: 'WhatsApp', foreground: true },
-          { id: 'open', title: 'Open Library', foreground: true }
+          { id: 'open', title: t('values.Open library'), foreground: true }
         ]
       }]
     });
@@ -92,15 +93,15 @@ export async function scheduleDueDateNotifications(payload) {
     const dueKey = dayKey(due);
     const person = String(book.person || '').trim();
     const phone = phoneFor(person, people);
-    const message = `Hi ${person}, the book "${book.title || 'Book'}" borrowed from my library is due today (${dueKey}). Please return it when convenient. Thank you!`;
+    const message = t('legacy.WhatsApp due reminder', {reader: person, title: book.title, dueDate: dueKey});
     const id = stableId(`${book.id || book.title}:${dueKey}`);
     const at = new Date(due.getFullYear(), due.getMonth(), due.getDate(), 9, 0, 0, 0);
     if (at.getTime() <= Date.now()) at.setTime(Date.now() + 15000);
 
     desired.push({
       id,
-      title: `Book due: ${book.title || 'Library book'}`,
-      body: `${person} • return date ${dueKey}`,
+      title: t('values.Book due') + ' · ' + book.title,
+      body: `${person} • ${t('values.Due')} ${dueKey}`,
       schedule: { at },
       actionTypeId: ACTION_TYPE,
       extra: { phone, message, person, bookTitle: book.title || 'Library book', dueDate: dueKey }

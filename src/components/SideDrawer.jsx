@@ -2,7 +2,7 @@ import React from 'react';
 import SupportDeveloper from './SupportDeveloper';
 import { useTranslation } from '../i18n/useTranslation';
 
-export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddPerson, onAddCategory, onAddLocation, onAddStatus, profile, onShelfCheck, onReadingYear, onPremium, onCloudBackup, isPro, onCatalog, onExportBackup, onRestoreClick, onSyncSettings, onCallDeveloper, displayLanguage = 'en', onLanguageChange }) {
+export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddPerson, onAddCategory, onAddLocation, onAddStatus, profile, onShelfCheck, onReadingYear, onPremium, onCloudBackup, isPro, onCatalog, onExportBackup, onRestoreClick, onAccount, onCallDeveloper, displayLanguage = 'en', onLanguageChange }) {
   const { t } = useTranslation();
   return (
     <div className={`fixed inset-0 z-50 transition-all duration-300 ${isOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
@@ -13,7 +13,7 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
             className="p-4 text-white flex justify-between items-start shadow-md border-b border-white/10"
             style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
           >
-            <div className="flex items-center space-x-2.5">
+            <button type="button" onClick={onAccount} className="flex items-center space-x-2.5 text-left">
               <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-white/15">
                 {profile.photo ? <img alt="" src={profile.photo} className="h-full w-full object-cover" /> : <i aria-hidden="true" className="fa-solid fa-user" />}
               </span>
@@ -21,7 +21,7 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
                 <h2 className="truncate font-black">{profile.name || profile.account || t('year.profile')}</h2>
                 <span className="rounded bg-white/15 px-2 text-xs">{isPro ? 'Premium' : t('year.free')}</span>
               </div>
-            </div>
+            </button>
             <button onClick={onClose} className="text-sand/80 hover:text-white p-1 rounded transition-colors" title={`${t('legacy.Close')} Menu (Esc)`}>
               <i className="fa-solid fa-xmark text-lg"></i>
             </button>

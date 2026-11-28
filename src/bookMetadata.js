@@ -1,3 +1,4 @@
+import { editionFields } from './editionFields';
 import { compactCover } from './coverImage';
 import { isbn13 } from './isbn';
 
@@ -34,10 +35,11 @@ async function findEdition(isbn) {
   let primaryUnavailable = false;
   try {
     const data = await request('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn);
-    const volume = data.items?.map(item => item.volumeInfo).find(book =>
+    const item = data.items?.find(({volumeInfo: book}) =>
       book?.title && book.industryIdentifiers?.some(id => isbn13(id.identifier) === isbn));
+    const volume = item?.volumeInfo;
     if (volume) {
-      info = { title: volume.title, author: (volume.authors || []).join(', ') };
+      info = { ...editionFields(volume.language, volume.categories, item.saleInfo?.listPrice), title: volume.title, author: (volume.authors || []).join(', ') };
       image = volume.imageLinks?.thumbnail?.replace(/^http:/, 'https:');
     }
   } catch { primaryUnavailable = true; }
@@ -48,7 +50,7 @@ async function findEdition(isbn) {
       if (primaryUnavailable) throw new Error('lookupUnavailable');
       return null;
     }
-    info = { title: edition.title, author: (edition.authors || []).map(author => author.name).join(', ') };
+    info = { ...editionFields(edition.languages?.[0]?.key, edition.subjects), title: edition.title, author: (edition.authors || []).map(author => author.name).join(', ') };
     image = edition.cover?.medium;
   }
   if (image?.startsWith('https://')) {

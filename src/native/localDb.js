@@ -521,6 +521,9 @@ async function mutateLocalNow(method, args = []) {
       const book = payload.books.find(item => item.id === value.id);
       if (!book || book.isbn !== value.isbn || book.metadataStatus !== 'pending') return clone(payload);
       if (value.info) {
+        if (!book.language && value.info.language) book.language = value.info.language;
+        if (!book.category && payload.config.categories.includes(value.info.category)) book.category = value.info.category;
+        if (book.amount == null && value.info.amount != null) book.amount = value.info.amount;
         if (!book.coverData && value.info.coverData) book.coverData = value.info.coverData;
         if (book.title === book.isbn) book.title = value.info.title;
         if ((!book.author || book.author === 'Unknown') && value.info.author) book.author = value.info.author;

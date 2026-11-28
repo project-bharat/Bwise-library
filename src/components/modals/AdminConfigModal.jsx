@@ -17,7 +17,7 @@ export default function AdminConfigModal({ type, config, onClose, onSuccess }) {
       .then(onSuccess)
       .catch((error) => {
         setSaving(false);
-        alert(`Unable to remove option: ${error.message}`);
+        alert(t('values.Could not save: {{error}}', { error: error.message }));
       });
   };
 
@@ -29,7 +29,7 @@ export default function AdminConfigModal({ type, config, onClose, onSuccess }) {
       .then(onSuccess)
       .catch((error) => {
         setSaving(false);
-        alert(`Unable to save option: ${error.message}`);
+        alert(t('values.Could not save: {{error}}', { error: error.message }));
       });
   };
 

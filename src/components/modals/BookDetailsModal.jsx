@@ -1,3 +1,4 @@
+import { displayValue } from '../../i18n';
 import { compactCover } from '../../coverImage';
 import { canScan, scanEdition } from '../../native/shelfScanner';
 import { categoryLabel } from '../../genres';
@@ -10,7 +11,7 @@ import { lookupEdition } from '../../bookMetadata';
 import { isbn13 } from '../../isbn';
 
 // DIALOG 1: EDIT BOOK DETAILS (With Location Dropdown, Default Current_Status='My Collection')
-export default function BookDetailsModal({ isNew, initial, config, onClose, onSuccess }) {
+export default function BookDetailsModal({ authors = [], isNew, initial, config, onClose, onSuccess }) {
   const { t } = useTranslation();
   const [isbn, setIsbn] = useState(initial.isbn || '');
   const [rating, setRating] = useState(initial.rating || '');
@@ -43,6 +44,9 @@ export default function BookDetailsModal({ isNew, initial, config, onClose, onSu
       const result = await lookupEdition(code);
       if (lookupId.current !== id) return;
       if (result) {
+        if (result.language) setLanguage(value => value || result.language);
+        if (result.category && config.categories?.includes(result.category)) setCategory(value => value || result.category);
+        if (result.amount != null) setAmount(value => value === '' ? String(result.amount) : value);
         if (result.coverData) setCover(value => value || result.coverData);
         setTitle(value => value.trim() ? value : result.title);
         setAuthor(value => value.trim() ? value : result.author);
@@ -54,9 +58,9 @@ export default function BookDetailsModal({ isNew, initial, config, onClose, onSu
   }
   const [title, setTitle] = useState(initial.title || '');
   const [author, setAuthor] = useState(initial.author || '');
-  const [category, setCategory] = useState(initial.category || (config.categories && config.categories[0]) || 'Literature');
-  const [language, setLanguage] = useState(initial.language || 'English');
-  const [amount, setAmount] = useState(initial.amount || '');
+  const [category, setCategory] = useState(initial.category || '');
+  const [language, setLanguage] = useState(initial.language || '');
+  const [amount, setAmount] = useState(initial.amount ?? '');
   const [initialStatus, setInitialStatus] = useState(initial.initialStatus || 'Purchased');
   const [location, setLocation] = useState(initial.location || 'At Home');
   const [bookInDate, setBookInDate] = useState(initial.bookInDate || getLocalDateKey());
@@ -88,7 +92,7 @@ export default function BookDetailsModal({ isNew, initial, config, onClose, onSu
       author: author.trim() || 'Unknown',
       category,
       language,
-      amount: parseFloat(amount) || 0,
+      amount: amount === '' ? null : Number(amount),
       initialStatus,
       location: location,
       notes: notes.trim(),
@@ -102,7 +106,7 @@ export default function BookDetailsModal({ isNew, initial, config, onClose, onSu
       .then(onSuccess)
       .catch((error) => {
         setIsSubmitting(false);
-        alert(`Unable to save book: ${error.message}`);
+        alert(t('values.Could not save: {{error}}', { error: error.message }));
       });
   };
 
@@ -144,7 +148,7 @@ export default function BookDetailsModal({ isNew, initial, config, onClose, onSu
             <label className="flex-1">{t('meta.tags')}<input className="block w-full rounded border p-1" value={tags} onChange={e => setTags(e.target.value)} /></label>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <div><label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Author')}</label><input type="text" value={author} onChange={e => setAuthor(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs" /></div>
+            <div><label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Author')}</label><datalist id="library-authors">{authors.map(name => <option key={name} value={name} />)}</datalist><input list="library-authors" type="text" value={author} onChange={e => setAuthor(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs" /></div>
             <div><label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Amount (₹)')}</label><input type="number" value={amount} onChange={e => setAmount(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs" /></div>
           </div>
 
@@ -152,13 +156,14 @@ export default function BookDetailsModal({ isNew, initial, config, onClose, onSu
             <div>
               <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Category')}</label>
               <select value={category} onChange={e => setCategory(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs">
+                <option value="">—</option>
                 {((config && config.categories) || []).map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
               </select>
             </div>
             <div>
               <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Language')}</label>
               <select value={language} onChange={e => setLanguage(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs">
-                <option>{t('legacy.Marathi')}</option><option>{t('legacy.Hindi')}</option><option>{t('legacy.English')}</option><option>Sanskrit</option><option>Other</option>
+                <option value="">—</option><option value="Marathi">{t('legacy.Marathi')}</option><option value="Hindi">{t('legacy.Hindi')}</option><option value="English">{t('legacy.English')}</option><option value="Sanskrit">{t('values.Sanskrit')}</option><option value="Other">{t('values.Other')}</option>
               </select>
             </div>
           </div>
@@ -167,13 +172,13 @@ export default function BookDetailsModal({ isNew, initial, config, onClose, onSu
             <div>
               <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Initial Status')}</label>
               <select value={initialStatus} onChange={e => setInitialStatus(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs">
-                {((config && config.initialStatuses) || []).map(s => <option key={s}>{s}</option>)}
+                {((config && config.initialStatuses) || []).map(s => <option key={s} value={s}>{displayValue(s)}</option>)}
               </select>
             </div>
             <div>
               <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Location')}</label>
               <select value={location} onChange={e => setLocation(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs font-bold text-forest">
-                {((config && config.locations) || ['At Home', 'At Office', 'To Person']).map(l => <option key={l} value={l}>{l}</option>)}
+                {((config && config.locations) || ['At Home', 'At Office', 'To Person']).map(l => <option key={l} value={l}>{displayValue(l)}</option>)}
               </select>
             </div>
           </div>
@@ -191,7 +196,7 @@ export default function BookDetailsModal({ isNew, initial, config, onClose, onSu
           <div className="pt-2 flex items-center space-x-2">
             <button type="button" onClick={onClose} className="w-1/3 py-2 bg-stone-100 text-stone-700 font-bold rounded text-xs uppercase active:scale-95">{t('legacy.Cancel')}</button>
             <button type="submit" disabled={isSubmitting || coverBusy || scanBusy || feedback === 'loading'} className="w-2/3 py-2 bg-forest text-alabaster font-black rounded text-xs uppercase tracking-wider active:scale-95 shadow">
-              {isSubmitting ? 'Saving...' : 'Save Book Details'}
+              {isSubmitting ? t('legacy.Saving...') : t('values.Save book details')}
             </button>
           </div>
         </form>

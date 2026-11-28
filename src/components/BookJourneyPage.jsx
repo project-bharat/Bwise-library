@@ -1,3 +1,4 @@
+import { displayValue } from '../i18n';
 import { categoryLabel } from '../genres';
 import EditionCover from './EditionCover';
 import React, { useEffect } from 'react';
@@ -40,7 +41,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
     location: initialAcqLoc,
     person: '',
     isInitial: true,
-    notes: `${t('legacy.Acquired via')} ${book.initialStatus || t('legacy.Purchased')}`
+    notes: `${t('legacy.Acquired via')} ${displayValue(book.initialStatus) || t('legacy.Purchased')}`
   };
 
   const subsequentMilestones = rawJourney.map(m => ({
@@ -50,7 +51,9 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
     location: m.location || 'At Home',
     person: m.person,
     isInitial: false,
-    notes: m.notes,
+    notes: m.notes?.startsWith('Updated status to ') && m.newStatus
+      ? [displayStatus(m.newStatus), displayValue(m.readingStatus), m.person, formatDisplayDate(m.promiseReturnDate || '')].filter(value => value && value !== '-').join(' · ')
+      : m.notes,
     promiseReturnDate: m.promiseReturnDate || ''
   }));
 
@@ -117,7 +120,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
               >
                 {categoryLabel(book.category)}
               </button>
-              <span className="text-[9px] font-medium text-sand/80">• {book.language}</span>
+              <span className="text-[9px] font-medium text-sand/80">• {displayValue(book.language)}</span>
               <span className="text-[9px] font-bold text-sand/90">• ₹{book.amount || 0}</span>
             </div>
             <div className="flex items-center space-x-1.5 mt-1">
@@ -157,7 +160,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
         }`}>
           <div className="flex items-center space-x-1.5">
             <i className={`fa-solid ${isAvailable ? 'fa-circle-check text-emerald-400' : 'fa-handshake text-amber-400'}`}></i>
-            <span>{isAvailable ? 'Available for Reader' : `${displayStatus(book.currentStatus)} (${book.location})`}</span>
+            <span>{isAvailable ? t('values.Available for Reader') : `${displayStatus(book.currentStatus)} (${displayValue(book.location)})`}</span>
           </div>
           {book.person && (
             <button
@@ -214,7 +217,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
                         <i className="fa-solid fa-user mr-1"></i>@{item.person}
                       </button>
                       {item.promiseReturnDate && (
-                        <span className="text-rose-700 font-bold">Due: {formatDisplayDate(item.promiseReturnDate)}</span>
+                        <span className="text-rose-700 font-bold">{t('legacy.Due:')} {formatDisplayDate(item.promiseReturnDate)}</span>
                       )}
                     </div>
                   )}
