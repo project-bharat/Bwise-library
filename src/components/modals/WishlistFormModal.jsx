@@ -143,7 +143,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
           <div className="pt-2 flex items-center space-x-2">
             <button type="button" onClick={onClose} className="w-1/3 py-2 bg-stone-100 text-stone-700 font-bold rounded text-xs uppercase active:scale-95">{t('legacy.Cancel')}</button>
             <button type="submit" disabled={isSubmitting} className="w-2/3 py-2 bg-forest text-alabaster font-black rounded text-xs uppercase tracking-wider active:scale-95 shadow">
-              {isSubmitting ? 'Saving...' : (isNew ? 'Add Wishlist' : 'Update Wishlist')}
+              {isSubmitting ? t('legacy.Saving...') : t('legacy.Save Wishlist')}
             </button>
           </div>
         </form>

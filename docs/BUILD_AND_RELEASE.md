@@ -14,18 +14,22 @@ For browser development, run `npm run dev`. The test command checks backup valid
 
 ## Android debug APK
 
-The Android project is generated rather than committed. CI runs on Ubuntu with Node.js 22, JDK 17, Android SDK 36, Python 3.12, and Pillow, then:
+The Android project is generated rather than committed. CI runs on Ubuntu with Node.js 22, JDK 21, Android SDK 36, Python 3.12, and Pillow, then:
 
 1. Installs locked npm dependencies and runs the test suite.
 2. Installs Pillow, copies official brand assets, and builds the Vite assets.
 3. Runs `npx cap add android` and `npx cap sync android`.
 4. Generates Android icons and applies manifest/version setup with the scripts in `scripts/`.
-5. Runs `./gradlew assembleDebug` and uploads a debug APK and ZIP.
+5. Runs `./gradlew assembleDebug` and uploads one artifact containing `B-wise Library - Build <number> - Debug APK.apk`.
 
 The workflow is `.github/workflows/build-apk.yml`; it runs on pushes to `main` and on manual dispatch. The artifact is for testing, not Play Store distribution.
 See [Brand assets](BRAND_ASSETS.md) for the supplied Play Console media, in-app milestones, and icon-generation behavior.
 
 To generate an Android project locally, use `npx cap add android` once, then `npx cap sync android` after web or plugin changes. Build with the Android Gradle wrapper from the generated `android/` directory. On Windows, use `.\gradlew.bat assembleDebug`.
+
+## Candidate review
+
+Use an integration PR targeting `main` for an APK that combines feature branches. Dispatch the workflow on the PR head and record its commit, run number, APK artifact and automated test results. Compare navigation and book entry against Build 213 and exercise backup recovery on a test library. Record physical-device results separately. After the owner reviews the APK, merge the tested source, verify the resulting main build, and branch future work from that commit.
 
 ## Release status
 

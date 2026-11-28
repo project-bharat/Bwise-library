@@ -109,12 +109,14 @@ async function replacePayloadFile(serialized, rotateBackup) {
   const current = await readStoredFile(DATA_FILE);
 
   if (current !== null && rotateBackup) {
+    let validCurrent = false;
     try {
       validateStoredPayload(current);
-      await writeStoredFile(BACKUP_FILE, current);
+      validCurrent = true;
     } catch (_) {
       await quarantineStoredFile(current);
     }
+    if (validCurrent) await writeStoredFile(BACKUP_FILE, current);
   }
 
   try {
@@ -223,7 +225,8 @@ function rebuildPeople(payload) {
   const peopleByName = new Map();
   payload.people.forEach(person => {
     if (person && person.name) {
-      peopleByName.set(String(person.name).toLowerCase(), { ...person, records: [] });
+      const history = (Array.isArray(person.records) ? person.records : []).filter(record => record && !record.librarySnapshot);
+      peopleByName.set(String(person.name).toLowerCase(), { ...person, records: history });
     }
   });
 
@@ -233,7 +236,13 @@ function rebuildPeople(payload) {
     const key = name.toLowerCase();
     if (!peopleByName.has(key)) peopleByName.set(key, { name, phone: '', address: '', email: '', records: [] });
     const person = peopleByName.get(key);
+    // Older versions stored the current assignment alongside historical ledger rows.
+    const previous = person.records.findIndex(record => !record.recordId && String(record.bookId || record.id) === String(book.id)
+      && (record.eventDate === book.eventDate || String(record.personStatus).toLowerCase() === 'holding'));
+    const snapshot = previous < 0 ? {} : person.records.splice(previous, 1)[0];
     person.records.push({
+      ...snapshot,
+      librarySnapshot: true,
       id: book.id,
       bookId: book.id,
       title: book.title,
@@ -252,10 +261,17 @@ function rebuildPeople(payload) {
   return payload;
 }
 
-export async function getLocalPayload() {
+async function readLibrary() {
   const payload = await loadPayload();
   const result = clone(rebuildPeople(payload));
   if (payload.recoveryNotice) result.recoveryNotice = payload.recoveryNotice;
+  return result;
+}
+
+// Reads may migrate or recover a snapshot, so serialize them with mutations.
+export function getLocalPayload() {
+  const result = mutationQueue.then(readLibrary);
+  mutationQueue = result.catch(() => {});
   return result;
 }
 

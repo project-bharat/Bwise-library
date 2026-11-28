@@ -605,6 +605,8 @@
     "Due reminder": "Hi {{reader}}, “{{title}}” is due back on {{dueDate}}.",
     "Book due": "Book due",
     "Open library": "Open library",
-    "No loans": "No loans"
+    "No loans": "No loans",
+    "No phone": "No phone number on record.",
+    "Reader missing": "Reader profile missing for {{name}}."
   }
 }

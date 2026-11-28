@@ -1,3 +1,4 @@
+import { displayValue } from '../i18n';
 import React from 'react';
 import { formatLocaleNumber } from '../i18n';
 import { useTranslation } from '../i18n/useTranslation';
@@ -177,12 +178,12 @@ export default function IndividualPersonPage({ person, allBooks, onBack, onOpenB
                       <td className="px-2 py-2">
                         <p className="font-extrabold text-[11px] text-charcoal truncate" title={r.title}>{r.title}</p>
                         <p className="text-[9.5px] text-stone-500 font-semibold truncate mt-0.5">
-                          {r.author || 'Unknown'} • <span className="text-forest font-bold">₹{r.amount || 0}</span>
+                          {r.author || t('legacy.Unknown')} • <span className="text-forest font-bold">₹{r.amount || 0}</span>
                         </p>
                       </td>
                       <td className="px-1.5 py-2 text-center">
                         <span className={`text-[8.5px] uppercase tracking-wide leading-tight ${getStatusBadgeStyle(r.personStatus || (isHolding ? 'Holding' : 'Returned'))}`}>
-                          {r.personStatus || (isHolding ? 'Holding' : 'Returned')}
+                          {displayValue(r.personStatus || (isHolding ? 'Holding' : 'Returned'))}
                         </span>
                       </td>
                       <td className="px-1.5 py-2 text-[9.5px]">
@@ -191,7 +192,7 @@ export default function IndividualPersonPage({ person, allBooks, onBack, onOpenB
                       <td className="px-2 py-2 text-right no-print" onClick={(e) => e.stopPropagation()}>
                         {isHolding ? (
                           <button
-                            onClick={() => onSendReminder({ id: r.bookId, title: r.title, author: r.author, category: r.category }, false)}
+                            onClick={() => onSendReminder({ ...r, id: r.bookId }, false)}
                             className="w-6 h-6 rounded bg-[#25D366] text-white inline-flex items-center justify-center text-xs active:scale-90 shadow-xs"
                             title={t('legacy.Send WhatsApp Reminder')}
                           >

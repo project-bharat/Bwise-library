@@ -381,7 +381,7 @@ export default function App() {
   }, [appData, activeTab, selectedTag]);
 
   const handleDirectDial = (phone) => {
-    if (!phone) return alert('No phone number on record.');
+    if (!phone) return alert(t('values.No phone'));
     window.location.href = `tel:0${String(phone).replace(/\D/g, '').slice(-10)}`;
   };
 
@@ -1066,7 +1066,7 @@ export default function App() {
                                   data-pdf-text
                                   onClick={(e) => handleOpenTagView('author', b.author, e)}
                                   className="hover:underline hover:text-forest truncate text-left"
-                                  title={`Filter author: ${b.author}`}
+                                  title={`${t('legacy.Filter author:')} ${b.author}`}
                                 >
                                   {b.author || t('legacy.Unknown')}
                                 </button>
@@ -1075,7 +1075,7 @@ export default function App() {
                                   data-pdf-text
                                   onClick={(e) => handleOpenTagView('category', b.category, e)}
                                   className="text-forest font-bold hover:underline hover:text-ochre"
-                                  title={`Filter category: ${categoryLabel(b.category)}`}
+                                  title={`${t('legacy.Filter category:')} ${categoryLabel(b.category)}`}
                                 >
                                   {categoryLabel(b.category) || t('legacy.General')}
                                 </button>
@@ -1267,7 +1267,7 @@ export default function App() {
                                           data-pdf-text
                                           onClick={(e) => handleOpenTagView('author', w.author, e)}
                                           className="hover:underline hover:text-forest truncate"
-                                          title={`Filter author: ${w.author}`}
+                                          title={`${t('legacy.Filter author:')} ${w.author}`}
                                         >
                                           {w.author || t('legacy.Unknown')}
                                         </button>
@@ -1278,7 +1278,7 @@ export default function App() {
                                         data-pdf-text
                                         onClick={(e) => handleOpenTagView('category', w.category, e)}
                                         className="font-bold text-forest block truncate max-w-fit hover:underline hover:text-ochre"
-                                        title={`Filter category: ${categoryLabel(w.category)}`}
+                                        title={`${t('legacy.Filter category:')} ${categoryLabel(w.category)}`}
                                       >
                                         {categoryLabel(w.category) || t('legacy.General')}
                                       </button>
@@ -1575,7 +1575,7 @@ export default function App() {
                   setSelectedPerson(foundP);
                   setActiveTab('personDetail');
                 } else {
-                  alert('Reader profile not found for ' + personName);
+                  alert(t('values.Reader missing', {name: personName}));
                 }
               }}
               onExportPdf={() => handleExportPdf('book-journey-report', `${selectedBook.title.replace(/\s+/g, '_')}_Journey.pdf`, t('export.journey', { name: selectedBook.title }))}

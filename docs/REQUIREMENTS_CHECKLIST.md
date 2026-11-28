@@ -15,8 +15,8 @@ This checklist records behavior visible in the repository. â€œPresent in sourceâ
 | Device contacts | Capacitor contacts plugin; Android permissions added by build script | Present in source; device test required |
 | Due-date reminders | Capacitor local notifications | Present in source; device and permission tests required |
 | English, Hindi, and Marathi UI translations | `src/i18n/` | Present in source |
-| Google Drive account sync | No Drive OAuth or sync implementation | Not implemented |
-| Google Play Billing | No Billing library or purchase implementation | Not implemented |
+| Google Drive account sync | Native Credential Manager, Drive authorization and private backup worker | Present in candidate source; account, conflict and restore tests pending |
+| Google Play Billing | Native Play Billing product query, checkout and entitlement checks | Present in candidate source; Play track and license-tester verification pending |
 
 ## Release readiness
 

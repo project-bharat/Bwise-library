@@ -28,7 +28,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
   }, [book.id, book.isbn, book.coverData, onUpdated]);
   const cSt = String(book.currentStatus || 'UNREAD').toUpperCase();
   const loc = String(book.location || 'At Home');
-  const isAvailable = (cSt === 'UNREAD' || cSt === 'DONE') && (loc.toUpperCase() === 'AT HOME' || loc.toUpperCase() === 'AT OFFICE') && loc !== 'To Person';
+  const isAvailable = ['UNREAD','DONE','READING','FINISHED','COLLECTED','MY COLLECTION'].includes(cSt) && !book.person && loc !== 'To Person';
 
   const rawJourney = (book.journey && book.journey.length > 0) ? [...book.journey] : [];
 
@@ -116,7 +116,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
                 data-pdf-text
                 onClick={(e) => onOpenTag && onOpenTag('category', book.category, e)}
                 className="text-[9px] font-extrabold uppercase tracking-widest text-sand px-1.5 py-0.5 rounded-lg bg-white/10 border border-white/15 hover:bg-white/20 hover:text-white transition-colors"
-                title={`View all books in ${categoryLabel(book.category)}`}
+                title={`${t('legacy.Filter category:')} ${categoryLabel(book.category)}`}
               >
                 {categoryLabel(book.category)}
               </button>
@@ -139,7 +139,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
                    data-pdf-text
                    onClick={(e) => onOpenTag && onOpenTag('author', book.author, e)}
                    className="underline hover:text-white font-bold"
-                   title={`View all books by ${book.author}`}
+                   title={`${t('legacy.Filter author:')} ${book.author}`}
                  >
                    {book.author}
                  </button>
