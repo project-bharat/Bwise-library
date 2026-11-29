@@ -31,6 +31,14 @@ To generate an Android project locally, use `npx cap add android` once, then `np
 
 Use an integration PR targeting `main` for an APK that combines feature branches. Dispatch the workflow on the PR head and record its commit, run number, APK artifact and automated test results. Compare navigation and book entry against Build 213 and exercise backup recovery on a test library. Record physical-device results separately. After the owner reviews the APK, merge the tested source, verify the resulting main build, and branch future work from that commit.
 
+## Build 213 & Build 219 Integration
+
+Build 213 and subsequent feature candidates (up to candidate Build 219 on `codex/integrated-library`) have been integrated into `main`.
+
+1. Integrated Build 213 and candidate UI flows: ISBN scanning and lookup, Shelf Check, edition covers, horizontal filters, reading badges, reading year, genres, and localizations.
+2. Preserved local-first library persistence, reading progress, and backup recovery.
+
+
 ## Release status
 
 - The checked-in workflow builds only a debug APK. It does not produce a signed release App Bundle (`.aab`).

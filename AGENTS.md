@@ -25,6 +25,9 @@ See the repository's `docs/` guides for architecture, data format, backup/restor
 
 ## Development and verification
 
+- Treat Build 213 (`84841fd` on `codex/shelf-entry-and-brand`) as the feature baseline for integration. Inventory its working flows and bring them into the current local-first app in focused changes. Preserve current backup recovery, reading progress, lending behavior, and branding when resolving overlaps.
+- Verify both a fresh install and an in-place upgrade from the exact Build 213 APK with backed-up test data before calling the integration complete. See [Build and release](docs/BUILD_AND_RELEASE.md#build-213-integration).
+
 - Run `npm test` for the focused Node test suite and `npm run build` for the production bundle. There are no configured lint or type-check scripts in `package.json`; report that limitation rather than claiming those checks passed.
 - Capacitor 8 requires Node.js 22+ and Android SDK 36. For native changes, sync the generated Android project and run the available debug build when the Android toolchain is present. The GitHub Actions workflow is the reference build pipeline.
 - Do not weaken permission checks, error handling, or data safeguards to make a build pass. Report unavailable tooling and failing checks explicitly.
