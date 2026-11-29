@@ -52,7 +52,7 @@ export default function PersonFormModal({ isNew, initial, onClose, onSuccess }) 
       .then(onSuccess)
       .catch((error) => {
         setSaving(false);
-        alert(`Unable to save reader: ${error.message}`);
+        alert(t('values.Could not save: {{error}}', { error: error.message }));
       });
   };
 
@@ -71,7 +71,7 @@ export default function PersonFormModal({ isNew, initial, onClose, onSuccess }) 
           {showContacts && (
             <div className="rounded-lg border border-sand/60 p-2 space-y-2">
               <div className="flex items-center justify-between">
-                <p className="font-black text-forest">Device contacts ({filteredContacts.length})</p>
+                <p className="font-black text-forest">{t('values.Device contacts')} ({filteredContacts.length})</p>
                 <button type="button" onClick={() => setShowContacts(false)} className="px-2 py-1 text-stone-500">{t('legacy.Close')}</button>
               </div>
               <input type="search" value={contactSearch} onChange={e => setContactSearch(e.target.value)} placeholder={t('legacy.Search name or phone')} className="w-full bg-alabaster border rounded p-2" />

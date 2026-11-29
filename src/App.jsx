@@ -1,16 +1,26 @@
+import { displayValue } from './i18n';
+import { categoryLabel } from './genres';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import html2pdf from 'html2pdf.js';
 import { App as CapApp } from '@capacitor/app';
 import brandIcon from './assets/brand-icon.png?inline';
+import { libraryPremium } from './native/premium';
+import PremiumFlow from './components/PremiumFlow';
 import { isNative } from './native/storage';
 import { hideNativeSplash } from './native/init';
 import { scheduleDueDateNotifications } from './native/dueNotifications';
 import { saveAndShareBlob, isShareCancel } from './native/files';
-import { formatDisplayDate, getLocalDateKey, getStatusBadgeStyle, displayStatus, EMPTY_INITIAL_DATA } from './utils';
-import { setLanguage as persistLanguage } from './i18n';
+import { getLocalDateKey, formatDisplayDate, getStatusBadgeStyle, displayStatus, EMPTY_INITIAL_DATA } from './utils';
+import { formatLocaleDate, formatLocaleNumber, setLanguage as persistLanguage } from './i18n';
 import { useTranslation } from './i18n/useTranslation';
 
 import BrandingFooter from './components/BrandingFooter';
+import { getLocalPayload, mutateLocal } from './native/localDb';
+import { lookupEdition } from './bookMetadata';
+import { catalogFile } from './catalogExport';
+import ShelfCheck from './components/ShelfCheck';
+import ReadingYear from './components/ReadingYear';
+import BookFilterStrip from './components/BookFilterStrip';
 import SideDrawer from './components/SideDrawer';
 import SummaryTableCard from './components/SummaryTableCard';
 import IndividualPersonPage from './components/IndividualPersonPage';
@@ -21,31 +31,88 @@ import PersonFormModal from './components/modals/PersonFormModal';
 import AdminConfigModal from './components/modals/AdminConfigModal';
 import WishlistFormModal from './components/modals/WishlistFormModal';
 import AccountModal from './components/modals/AccountModal';
-import ProgressPage from './components/ProgressPage';
 import { libraryApi } from './native/libraryApi';
 import { initializeAccountAuth, observeAccount, signInWithGoogle, signOutAccount } from './native/accountAuth';
 
 export default function App() {
   const { t, language } = useTranslation();
+  const formatKpiNumber = value => formatLocaleNumber(value || 0, {
+    numberingSystem: language === 'en' ? 'latn' : 'deva',
+  }, language);
   const [appData, setAppData] = useState(EMPTY_INITIAL_DATA);
+  const shelfReturn = useRef('');
+  const authorNames = useMemo(() => [...new Set([...(appData.books || []), ...(appData.wishlist || [])]
+    .map(item => item.author?.trim()).filter(name => name && name !== 'Unknown'))].sort(), [appData.books, appData.wishlist]);
+  function leaveBookDetails() {
+    setActiveTab(shelfReturn.current ? 'shelfCheck' : 'books');
+  }
+  const pendingEditions = (appData.books || []).filter(book => book.metadataStatus === 'pending').length;
+  useEffect(() => {
+    if (!pendingEditions) return;
+    let stopped = false;
+    let running = false;
+    async function fillPending() {
+      if (running || !navigator.onLine) return;
+      running = true;
+      try {
+        const snapshot = await getLocalPayload();
+        for (const book of snapshot.books.filter(item => item.metadataStatus === 'pending')) {
+          if (stopped || !navigator.onLine) break;
+          const info = await lookupEdition(book.isbn);
+          if (stopped) break;
+          const updated = await mutateLocal('applyEditionLookup', [{ id: book.id, isbn: book.isbn, info }]);
+          if (!stopped) setAppData(updated);
+          await new Promise(resolve => setTimeout(resolve, 1200));
+        }
+      } catch { /* Pending entries retry on reconnect or a later visit. */ }
+      finally { running = false; }
+    }
+    const timer = setTimeout(fillPending, 1200);
+    window.addEventListener('online', fillPending);
+    return () => { stopped = true; clearTimeout(timer); window.removeEventListener('online', fillPending); };
+  }, [pendingEditions]);
   const [bootSplash, setBootSplash] = useState(true);
   const handleLanguageChange = (lang) => { persistLanguage(lang); };
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [loadingState, setLoadingState] = useState({ text: 'Loading data...', visible: true, isSuccess: false });
   const [activeTab, setActiveTab] = useState('home');
+  useEffect(() => { if (activeTab !== 'shelfCheck' && activeTab !== 'bookDetail') shelfReturn.current = ''; }, [activeTab]);
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [selectedBook, setSelectedBook] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [premiumScreen, setPremiumScreen] = useState(null);
+  const [premiumState, setPremiumState] = useState({ pro: false });
+  useEffect(() => {
+    if (!isNative() || bootSplash || !splashMinElapsed) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const state = await libraryPremium.status();
+        if (!active) return;
+        setPremiumState(state);
+        const lastPrompt = Number(localStorage.getItem('bwise-premium-prompt') || 0);
+        if (!state.pro && (!lastPrompt || Date.now() - lastPrompt >= 7 * 86400000)) {
+          const offers = await libraryPremium.products();
+          if (active && Object.keys(offers).length) {
+            localStorage.setItem('bwise-premium-prompt', String(Date.now()));
+            setPremiumScreen(current => current || 'prompt');
+          }
+        }
+      } catch {
+        // Play can be unavailable when offline or when installed outside Google Play.
+      }
+    };
+    refresh();
+    const subscription = CapApp.addListener('resume', refresh);
+    return () => { active = false; subscription.then(handle => handle.remove()).catch(() => {}); };
+  }, [bootSplash, splashMinElapsed]);
+
 
   // Filters for Books Table
-  const [filterStatus, setFilterStatus] = useState('ALL');
-  const [filterCategory, setFilterCategory] = useState('ALL');
-  const [filterAuthor, setFilterAuthor] = useState('ALL');
-  const [filterLanguage, setFilterLanguage] = useState('ALL');
-  const [filterPerson, setFilterPerson] = useState('ALL');
-  const [filterLocation, setFilterLocation] = useState('ALL');
+  const [bookFilters, setBookFilters] = useState({});
+  const [openBookFilter, setOpenBookFilter] = useState(null);
 
   // Status capsule filter for Persons page
   const [personStatusFilter, setPersonStatusFilter] = useState('ALL');
@@ -55,12 +122,12 @@ export default function App() {
   // Cross-Platform PDF Exporter (native: Android share sheet)
   const downloadPdfBlob = (pdfWorker, fileName) => {
     pdfWorker.output('blob').then((blob) => {
-      return saveAndShareBlob(blob, fileName, 'Share PDF').then(() => {
-        triggerStatus('PDF Exported', true);
+      return saveAndShareBlob(blob, fileName, t('export.sharePdf')).then(() => {
+        triggerStatus(t('legacy.PDF Exported'), true);
       });
     }).catch((err) => {
-      if (isShareCancel(err)) { triggerStatus('PDF Exported', true); return; }
-      triggerStatus('Export failed: ' + (err && err.message), false);
+      if (isShareCancel(err)) { triggerStatus(t('legacy.PDF Exported'), true); return; }
+      triggerStatus(t('export.failed', { error: err?.message }), false);
     });
   };
 
@@ -73,8 +140,8 @@ export default function App() {
     if (!titleText) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(titleText)
-        .then(() => triggerStatus('Title copied!', true))
-        .catch(() => triggerStatus('Copied: ' + titleText, true));
+        .then(() => triggerStatus(t('legacy.Copied'), true))
+        .catch(() => triggerStatus(t('legacy.Copied') + ' ' + titleText, true));
     } else {
       const ta = document.createElement('textarea');
       ta.value = titleText;
@@ -82,7 +149,7 @@ export default function App() {
       ta.select();
       document.execCommand('copy');
       document.body.removeChild(ta);
-      triggerStatus('Title copied!', true);
+      triggerStatus(t('legacy.Copied'), true);
     }
   };
 
@@ -109,15 +176,12 @@ export default function App() {
 
   // Bottom Message Toast: Stays permanently visible while loading; auto-dismisses only on completion or error
   const statusTimerRef = useRef(null);
-  const triggerStatus = (text, isSuccess = false) => {
+  const triggerStatus = (text, isSuccess = false, pending = false) => {
     if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
-    setLoadingState({ text, visible: true, isSuccess });
+    setLoadingState({ text: displayValue(text), visible: true, isSuccess });
 
     // If loading (not success and no error keyword), KEEP SHOWING INDEFINITELY until finished
-    const isError = text.toLowerCase().includes('error') || text.toLowerCase().includes('failed');
-    if (!isSuccess && !isError) {
-      return; // Do not auto-dismiss while operation is running!
-    }
+    if (pending) return;
 
     // Only dismiss when operation finishes (success: 1200ms, error: 3000ms)
     statusTimerRef.current = setTimeout(() => {
@@ -126,7 +190,7 @@ export default function App() {
   };
 
   const fetchData = async () => {
-    triggerStatus('Loading data...', false);
+    triggerStatus(t('legacy.Loading data...'), false, true);
     try {
       const payload = await libraryApi.getPayload();
       setAppData(payload);
@@ -134,7 +198,7 @@ export default function App() {
       triggerStatus(payload.recoveryNotice ? t(`legacy.${payload.recoveryNotice}`) : 'Local data ready', true);
     } catch (error) {
       setBootSplash(false);
-      triggerStatus('Local storage error: ' + (error.message || 'Check device storage'), false);
+      triggerStatus(t('values.Storage error') + ' · ' + error.message, false);
     }
   };
 
@@ -175,24 +239,22 @@ export default function App() {
     scheduleDueDateNotifications(appData).catch(error => console.warn('[notifications] scheduling failed', error));
   }, [appData.books, appData.people]);
 
-  const handleResetFilters = () => {
-    setFilterStatus('ALL');
-    setFilterCategory('ALL');
-    setFilterAuthor('ALL');
-    setFilterLanguage('ALL');
-    setFilterPerson('ALL');
-    setFilterLocation('ALL');
-    setSearchQuery('');
+  const toggleBookFilter = (key, value) => {
+    setBookFilters(previous => {
+      const values = previous[key] || [];
+      const next = values.includes(value) ? values.filter(item => item !== value) : [...values, value];
+      return { ...previous, [key]: next };
+    });
   };
 
   const handleDeletePerson = async (name) => {
-    if (!window.confirm(`Delete reader ${name}? Their book history will remain, but the reader assignment will be cleared.`)) return;
+    if (!window.confirm(t('reader.deleteConfirm', { name }))) return;
     try {
       const payload = await libraryApi.deletePerson(name);
       setAppData(payload);
-      triggerStatus('Reader deleted', true);
+      triggerStatus(t('reader.deleted'), true);
     } catch (error) {
-      triggerStatus('Delete failed: ' + (error.message || 'Unable to delete reader'), false);
+      triggerStatus(t('reader.deleteFailed', {error: error.message}), false);
     }
   };
 
@@ -319,21 +381,21 @@ export default function App() {
   }, [appData, activeTab, selectedTag]);
 
   const handleDirectDial = (phone) => {
-    if (!phone) return alert('No phone number on record.');
+    if (!phone) return alert(t('values.No phone'));
     window.location.href = `tel:0${String(phone).replace(/\D/g, '').slice(-10)}`;
   };
 
+  function loanReminder(reader, book) {
+    const date = dueDateKey(book.promiseReturnDate);
+    const key = !date ? 'values.Borrowed reminder' : date < localTodayKey ? 'legacy.WhatsApp overdue reminder'
+      : date === localTodayKey ? 'legacy.WhatsApp due reminder' : 'values.Due reminder';
+    return t(key, {reader, title: book.title, dueDate: formatDisplayDate(date)});
+  }
   const handleSendWhatsAppReminder = (borrowerName, book) => {
     if (!book) return;
     const borrower = (appData.people || []).find(p => String(p.name || '').toLowerCase() === String(borrowerName || '').toLowerCase());
     const phone = borrower ? String(borrower.phone || '').replace(/\D/g, '') : '';
-    const d = new Date();
-    d.setDate(d.getDate() + 5);
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    const dueDate = `${String(d.getDate()).padStart(2, '0')}-${months[d.getMonth()]}-${d.getFullYear()}`;
-    const authorStr = (book.author && book.author !== book.title) ? ` by ${book.author}` : '';
-    const catStr = (book.category && book.category !== book.title) ? ` (${book.category})` : '';
-    const msg = `Hi ${borrowerName}, you have borrowed "${book.title}"${authorStr}${catStr} from my library. Please return it by ${dueDate}. Thank you!`;
+    const msg = loanReminder(borrowerName, book);
     const waUrl = phone ? `https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.location.href = waUrl; // Follow the WhatsApp universal link so Android can open the installed app.
   };
@@ -342,22 +404,8 @@ export default function App() {
     if (!personObj) return;
     const phone = personObj.phone ? String(personObj.phone).replace(/\D/g, '') : '';
     const holdingBooks = (personObj.records || []).filter(r => (r.personStatus || '').toUpperCase() === 'HOLDING');
-    if (holdingBooks.length === 0) {
-      return alert('No books are currently marked as holding for this reader.');
-    }
-    const d = new Date();
-    d.setDate(d.getDate() + 5);
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    const returnDue = `${String(d.getDate()).padStart(2, '0')}-${months[d.getMonth()]}-${d.getFullYear()}`;
-
-    let msg = `Hi ${personObj.name},
-This is a gentle reminder regarding the books borrowed from my library:
-`;
-    holdingBooks.forEach((b, idx) => {
-      msg += `${idx + 1}. "${b.title}" (Due: ${formatDisplayDate(b.promiseReturnDate) || returnDue})
-`;
-    });
-    msg += `Please return them by ${returnDue}. Thank you!`;
+    if (!holdingBooks.length) return alert(t('values.No loans'));
+    const msg = holdingBooks.map(book => loanReminder(personObj.name, book)).join('\n');
 
     const waUrl = phone
       ? `https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(msg)}`
@@ -365,115 +413,120 @@ This is a gentle reminder regarding the books borrowed from my library:
     window.location.href = waUrl; // Follow the WhatsApp universal link so Android can open the installed app.
   };
 
-  const handleExportPdf = (elementId, fileName, customReportTitle) => {
+  const handleExportPdf = async (elementId, fileName, titleText) => {
     const sourceEl = document.getElementById(elementId);
     if (!sourceEl) return;
-    triggerStatus('Formatting PDF...', false);
+    triggerStatus(t('export.formatting'), false, true);
 
     const clone = sourceEl.cloneNode(true);
-    clone.querySelectorAll('button, .no-print, input, select, .fa-pencil, .fa-share-nodes, th:last-child, td:last-child, footer').forEach(n => n.remove());
+    clone.querySelectorAll('table').forEach(table => {
+      const actionColumns = table.tHead?.rows[0]?.querySelectorAll('th.no-print').length ?? 0;
+      if (!actionColumns) return;
+      for (const row of table.rows) {
+        for (const cell of row.cells) {
+          if (cell.colSpan > 1) cell.colSpan = Math.max(1, cell.colSpan - actionColumns);
+        }
+      }
+    });
+    clone.querySelectorAll('.no-print, footer').forEach(node => node.remove());
+    clone.querySelectorAll('button[data-pdf-text]').forEach(button => {
+      const text = document.createElement('span');
+      text.className = button.className;
+      text.textContent = button.textContent;
+      button.replaceWith(text);
+    });
+    clone.querySelectorAll('button, input, select').forEach(node => node.remove());
 
     const container = document.createElement('div');
-    container.style.padding = '20px';
-    container.style.backgroundColor = '#FFFFFF';
-    container.style.color = '#111827';
-    container.style.fontFamily = 'sans-serif';
+    container.style.cssText = 'padding:0 8px;background:#fff;color:#111827;box-sizing:border-box;';
+    container.style.fontFamily = '"Noto Sans Devanagari", sans-serif';
 
-    const titleText = customReportTitle || 'LIBRARY STATEMENT REPORT';
-    const header = document.createElement('div');
-    header.innerHTML = `
-      <div style="border-bottom: 2px solid #1E3535; padding-bottom: 8px; margin-bottom: 16px;">
-        <h2 style="font-size: 15px; font-weight: 800; color: #1E3535; margin: 0; text-transform: uppercase; letter-spacing: 0.5px;">${titleText}</h2>
-        <p style="font-size: 10px; color: #6B7280; margin: 3px 0 0 0;">Statement Date: ${formatDisplayDate(new Date())}</p>
-      </div>
-    `;
-    // PDF-specific layout: add generous spacing, prevent text clipping and
-    // allow headers/book titles to wrap instead of inheriting screen truncation.
-    clone.style.padding = '12px 4px 64px';
-    clone.style.boxSizing = 'border-box';
-    clone.style.overflow = 'visible';
-    clone.querySelectorAll('*').forEach(node => {
-      node.style.boxSizing = 'border-box';
-      if (node.classList.contains('truncate')) {
-        node.style.whiteSpace = 'normal';
-        node.style.overflow = 'visible';
-        node.style.textOverflow = 'clip';
-      }
-      node.style.lineHeight = '1.35';
+    const header = document.createElement('header');
+    header.style.cssText = 'border-bottom:2px solid #1E3535;padding-bottom:8px;margin-bottom:12px;';
+    const title = document.createElement('h2');
+    title.style.cssText = 'font-size:15px;font-weight:800;color:#1E3535;margin:0;';
+    title.textContent = titleText || t('export.library');
+    const date = document.createElement('p');
+    date.style.cssText = 'font-size:10px;color:#6B7280;margin:3px 0 0;';
+    date.textContent = t('export.statementDate', {
+      date: formatLocaleDate(new Date(), { dateStyle: 'medium', numberingSystem: language === 'en' ? 'latn' : 'deva' }, language),
     });
-    clone.querySelectorAll('tr, .bg-white, table').forEach(node => {
-      node.style.breakInside = 'avoid';
-      node.style.pageBreakInside = 'avoid';
+    header.append(title, date);
+
+    const makePrintable = node => {
+      node.style.minWidth = '0';
+      node.style.whiteSpace = 'normal';
+      node.style.overflow = 'visible';
+      node.style.textOverflow = 'clip';
+      node.style.overflowWrap = 'anywhere';
+    };
+    makePrintable(clone);
+    clone.style.margin = '0';
+    clone.querySelectorAll('.truncate, .overflow-hidden, .overflow-x-auto, .whitespace-nowrap')
+      .forEach(makePrintable);
+    clone.querySelectorAll('table').forEach(table => {
+      table.style.width = '100%';
+      table.style.minWidth = '0';
     });
-    // The reader profile is a tight two-column banner on-screen. In a PDF,
-    // stack its contact details above the stats so the name/phone/address fit.
-    const personBanner = clone.querySelector('#individual-person-report .bg-forest.text-white');
-    if (personBanner) {
-      personBanner.style.display = 'block';
-      personBanner.style.padding = '0';
-      personBanner.style.marginBottom = '14px';
-      const halves = personBanner.children;
-      if (halves[0]) { halves[0].style.width = '65%'; halves[0].style.padding = '0'; halves[0].style.gap = '5px'; halves[0].style.color = '#1E3535'; halves[0].style.background = 'transparent'; }
-      if (halves[1]) { halves[1].style.width = '35%'; halves[1].style.maxWidth = '35%'; halves[1].style.padding = '0'; halves[1].style.background = 'transparent'; halves[1].style.color = '#1E3535'; halves[1].style.border = '0'; halves[1].style.boxShadow = 'none'; }
-    }
-    clone.querySelectorAll('table th, table td').forEach(cell => {
-      cell.style.paddingTop = '8px';
-      cell.style.paddingBottom = '8px';
-      cell.style.verticalAlign = 'top';
-      cell.style.whiteSpace = 'normal';
-      cell.style.overflow = 'visible';
+    clone.querySelectorAll('th, td, td .truncate').forEach(makePrintable);
+    clone.querySelectorAll('th, td').forEach(cell => {
+      cell.style.padding = '7px 8px';
+      cell.style.verticalAlign = 'middle';
+      cell.style.lineHeight = '1.5';
     });
-    clone.querySelectorAll('table td p').forEach(p => {
-      p.style.whiteSpace = 'normal';
-      p.style.overflow = 'visible';
-      p.style.textOverflow = 'clip';
-      p.style.wordBreak = 'break-word';
+    clone.querySelectorAll('td .rounded-full').forEach(badge => {
+      badge.style.display = 'inline-block';
+      badge.style.lineHeight = '1.5';
+      badge.style.padding = '2px 6px';
+      badge.style.verticalAlign = 'middle';
     });
 
-    const footer = document.createElement('div');
-    footer.style.cssText = 'margin-top:30px;padding:22px 10px 30px;border-top:1px solid #E5E7EB;text-align:center;box-sizing:border-box;width:100%;';
+    const footer = document.createElement('footer');
+    footer.style.cssText = 'margin-top:16px;padding:14px 10px 8px;border-top:1px solid #E5E7EB;text-align:center;box-sizing:border-box;width:100%;';
     footer.innerHTML = `
       <img src="/horizontal-colored-logo.png" alt="B-wise Library" style="display:block;width:150px;max-width:80%;height:auto;max-height:48px;object-fit:contain;margin:0 auto 10px;" />
       <p style="font-size:9px;font-weight:800;color:#6B7280;letter-spacing:.3px;margin:0 0 12px;">B-wise Library Developed by - Bharat Rasve © 2026</p>
       <div style="display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;">
-        <a href="tel:+917218838122" aria-label="${t('legacy.Call')}" title="${t('legacy.Call')}" style="width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#1E3535;color:#fff;text-decoration:none;"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.6 2.8c-.6-.6-1.5-.6-2.1 0L3 4.3c-.8.8-.9 2-.4 3.1 2.7 5.8 7.2 10.3 13 13 1.1.5 2.3.4 3.1-.4l1.5-1.5c.6-.6.6-1.5 0-2.1l-3-3c-.5-.5-1.3-.6-1.9-.2l-1.6 1c-2.3-1.1-4.1-2.9-5.2-5.2l1-1.6c.4-.6.3-1.4-.2-1.9z"/></svg></a>
-        <a href="https://wa.me/917218838122" aria-label="WhatsApp" title="WhatsApp" style="width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#25D366;color:#fff;text-decoration:none;"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M20.5 3.5A11.5 11.5 0 0 0 2.3 17.2L1 23l5.9-1.2A11.5 11.5 0 0 0 20.5 3.5ZM12 20a8 8 0 0 1-4.1-1.1l-.3-.2-3.5.7.8-3.4-.2-.3A8.5 8.5 0 1 1 12 20Zm4.6-6.3c-.3-.2-1.5-.7-1.8-.8s-.4-.1-.6.2-.7.8-.8 1-.3.2-.5.1a7.1 7.1 0 0 1-2.1-1.3 8 8 0 0 1-1.5-1.8c-.2-.3 0-.4.1-.6l.4-.5c.1-.2.2-.3.3-.5s0-.3 0-.5-.6-1.4-.8-1.9-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.4-.3.3-1 1-1 2.4s1 2.7 1.1 2.9a10.8 10.8 0 0 0 4.2 4.1c.5.2 1 .4 1.4.5.6.2 1.1.2 1.5.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2-.1-.1-.2-.2-.5-.3z"/></svg></a>
-        <a href="https://www.linkedin.com/in/bharatrasve" aria-label={t('legacy.LinkedIn')} title={t('legacy.LinkedIn')} style="width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#0A66C2;color:#fff;text-decoration:none;font-family:Arial,sans-serif;font-size:13px;font-weight:800;line-height:1;">in</a>
-        <a href="https://github.com/bharombhar" aria-label={t('legacy.GitHub')} title={t('legacy.GitHub')} style="width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#171717;color:#fff;text-decoration:none;"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.5 21.6c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.9.1-.7.4-1.1.7-1.4-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.4 1.2a11.8 11.8 0 0 1 6.2 0c2.4-1.6 3.4-1.2 3.4-1.2.6 1.7.2 3 .1 3.3.8.9 1.2 1.9 1.2 3.2 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1 .8 2v3c0 .3.2.7.8.6A11.1 11.1 0 0 0 12 .9z"/></svg></a>
+        <a href="tel:+917218838122" aria-label="${t('legacy.Call')}" title="${t('legacy.Call')}" style="width:26px;height:22px;display:flex;align-items:center;justify-content:center;color:#4C7774;text-decoration:none;"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.6 2.8c-.6-.6-1.5-.6-2.1 0L3 4.3c-.8.8-.9 2-.4 3.1 2.7 5.8 7.2 10.3 13 13 1.1.5 2.3.4 3.1-.4l1.5-1.5c.6-.6.6-1.5 0-2.1l-3-3c-.5-.5-1.3-.6-1.9-.2l-1.6 1c-2.3-1.1-4.1-2.9-5.2-5.2l1-1.6c.4-.6.3-1.4-.2-1.9z"/></svg></a>
+        <a href="https://wa.me/917218838122" aria-label="WhatsApp" title="WhatsApp" style="width:26px;height:22px;display:flex;align-items:center;justify-content:center;color:#4C7774;text-decoration:none;"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M20.5 3.5A11.5 11.5 0 0 0 2.3 17.2L1 23l5.9-1.2A11.5 11.5 0 0 0 20.5 3.5ZM12 20a8 8 0 0 1-4.1-1.1l-.3-.2-3.5.7.8-3.4-.2-.3A8.5 8.5 0 1 1 12 20Zm4.6-6.3c-.3-.2-1.5-.7-1.8-.8s-.4-.1-.6.2-.7.8-.8 1-.3.2-.5.1a7.1 7.1 0 0 1-2.1-1.3 8 8 0 0 1-1.5-1.8c-.2-.3 0-.4.1-.6l.4-.5c.1-.2.2-.3.3-.5s0-.3 0-.5-.6-1.4-.8-1.9-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.4-.3.3-1 1-1 2.4s1 2.7 1.1 2.9a10.8 10.8 0 0 0 4.2 4.1c.5.2 1 .4 1.4.5.6.2 1.1.2 1.5.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2-.1-.1-.2-.2-.5-.3z"/></svg></a>
+        <a href="https://www.linkedin.com/in/bharatrasve" aria-label="LinkedIn" title="LinkedIn" style="width:26px;height:22px;display:flex;align-items:center;justify-content:center;color:#4C7774;text-decoration:none;"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6 8H2v14h4V8ZM4 2a2.3 2.3 0 1 0 0 4.6A2.3 2.3 0 0 0 4 2Zm18 11c0-3.6-1.8-5.4-4.6-5.4-1.8 0-3 .9-3.7 2V8H10v14h4v-7c0-1.9.8-3.2 2.3-3.2s2.1 1.1 2.1 3V22H22Z"/></svg></a>
+        <a href="https://github.com/bharombhar" aria-label="GitHub" title="GitHub" style="width:26px;height:22px;display:flex;align-items:center;justify-content:center;color:#4C7774;text-decoration:none;"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.5 21.6c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.9.1-.7.4-1.1.7-1.4-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.4 1.2a11.8 11.8 0 0 1 6.2 0c2.4-1.6 3.4-1.2 3.4-1.2.6 1.7.2 3 .1 3.3.8.9 1.2 1.9 1.2 3.2 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1 .8 2v3c0 .3.2.7.8.6A11.1 11.1 0 0 0 12 .9z"/></svg></a>
       </div>
     `;
 
-    container.style.padding = '24px 20px 64px';
-    container.style.boxSizing = 'border-box';
     container.appendChild(header);
     container.appendChild(clone);
     container.appendChild(footer);
 
     const opt = {
-      margin: [0.4, 0.4, 0.95, 0.4],
+      margin: 0.4,
       filename: fileName || 'Library_Report.pdf',
       image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, allowTaint: true, letterRendering: true },
-      pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', 'footer'] },
+      html2canvas: { scale: 2, useCORS: true, windowWidth: 840, scrollX: 0, scrollY: 0 },
+      pagebreak: { mode: ['css', 'legacy'], avoid: ['thead', 'tr', 'footer'] },
       jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
     };
 
+    // Load the PDF font before html2canvas measures its line boxes.
+    try {
+      await document.fonts?.load('400 12px "Noto Sans Devanagari"', 'Aa दे');
+      await document.fonts?.load('700 12px "Noto Sans Devanagari"', 'Aa दे');
+    } catch {
+      // The renderer can still use its fallback fonts.
+    }
     const worker = html2pdf().set(opt).from(container);
     downloadPdfBlob(worker, fileName || 'Library_Report.pdf');
   };
 
-  const handleExportFullBackup = async (shareTitle = 'Export full library data') => {
+  const handleExportFullBackup = async (shareTitle = t('export.backup')) => {
     setDrawerOpen(false);
-    triggerStatus('Generating backup...', false);
+    triggerStatus(t('export.backupPreparing'), false, true);
     try {
-      const csvString = await libraryApi.exportFullBackup();
-      const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
-      const fileName = `Library_Backup_${getLocalDateKey()}.csv`;
-      await saveAndShareBlob(blob, fileName, shareTitle);
-      triggerStatus('Backup exported!', true);
+      const csv = await libraryApi.exportFullBackup();
+      await saveAndShareBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `Library_Backup_${getLocalDateKey()}.csv`, shareTitle);
+      triggerStatus(t('export.backupDone'), true);
     } catch (error) {
-      if (isShareCancel(error)) triggerStatus('Backup exported!', true);
-      else triggerStatus('Backup failed: ' + (error && error.message), false);
+      if (!isShareCancel(error)) triggerStatus(t('export.backupFailed', { error: error.message }), false);
     }
   };
 
@@ -488,13 +541,13 @@ This is a gentle reminder regarding the books borrowed from my library:
         const counts = libraryApi.previewFullBackup(text);
         setRestoreConfirmFile({ fileName: file.name, text, counts });
       } catch (error) {
-        triggerStatus('Restore failed: ' + error.message, false);
+        triggerStatus(t('values.Could not restore: {{error}}', {error: error.message}), false);
         if (backupFileInputRef.current) backupFileInputRef.current.value = '';
       }
     };
     reader.onerror = () => {
       if (backupFileInputRef.current) backupFileInputRef.current.value = '';
-      triggerStatus('Restore failed: Unable to read the selected file', false);
+      triggerStatus(t('values.Could not read the file'), false);
     };
     reader.readAsText(file);
   };
@@ -503,14 +556,14 @@ This is a gentle reminder regarding the books borrowed from my library:
     if (!restoreConfirmFile) return;
     const backupText = restoreConfirmFile.text;
     setRestoreConfirmFile(null);
-    triggerStatus('Restoring backup...', false);
+    triggerStatus(t('values.Restoring backup...'), false, true);
 
     libraryApi.importFullBackup(backupText)
       .then(payload => {
         setAppData(payload);
         triggerStatus('Restored successfully!', true);
       })
-      .catch(error => triggerStatus('Restore failed: ' + error.message, false))
+      .catch(error => triggerStatus(t('values.Could not restore: {{error}}', {error: error.message}), false))
       .finally(() => {
         if (backupFileInputRef.current) backupFileInputRef.current.value = '';
       });
@@ -527,19 +580,12 @@ This is a gentle reminder regarding the books borrowed from my library:
     return (appData.books || []).filter(b => {
       if (!b) return false;
       const searchHaystack = [
-        b.title, b.author, b.category, b.language,
-        b.currentStatus, b.location, b.person, b.notes
+        b.title, b.author, categoryLabel(b.category), b.category, b.language,
+        b.currentStatus, b.location, b.person, b.notes, b.isbn, ...(b.tags || [])
       ].map(val => val || '').join(' ').toLowerCase();
 
-      const matchesQuery = !q || searchHaystack.includes(q);
-      const matchesStatus = filterStatus === 'ALL' || b.currentStatus === filterStatus;
-      const matchesCategory = filterCategory === 'ALL' || b.category === filterCategory;
-      const matchesAuthor = filterAuthor === 'ALL' || b.author === filterAuthor;
-      const matchesLanguage = filterLanguage === 'ALL' || b.language === filterLanguage;
-      const matchesPerson = filterPerson === 'ALL' || b.person === filterPerson;
-      const matchesLocation = filterLocation === 'ALL' || b.location === filterLocation;
-
-      if (!matchesQuery || !matchesStatus || !matchesCategory || !matchesAuthor || !matchesLanguage || !matchesPerson || !matchesLocation) {
+      if (q && !searchHaystack.includes(q)) return false;
+      if (!Object.entries(bookFilters).every(([field, values]) => !values.length || values.includes(b[field]))) {
         return false;
       }
 
@@ -547,13 +593,24 @@ This is a gentle reminder regarding the books borrowed from my library:
       if (activeTab === 'books') return b.currentStatus !== 'WISHLISTED';
       return true;
     });
-  }, [appData.books, searchQuery, filterStatus, filterCategory, filterAuthor, filterLanguage, filterPerson, filterLocation, activeTab]);
+  }, [appData.books, searchQuery, bookFilters, activeTab, language]);
 
-  const filterOptions = useMemo(() => {
-    const authors = Array.from(new Set((appData.books || []).map(b => b && b.author).filter(Boolean))).sort();
-    const languages = Array.from(new Set((appData.books || []).map(b => b && b.language).filter(Boolean))).sort();
-    return { authors, languages };
-  }, [appData.books]);
+  const bookFilterGroups = useMemo(() => {
+    const books = appData.books || [];
+    const config = appData.config || {};
+    const options = (field, defaults = []) => [...new Set([
+      ...defaults,
+      ...books.map(book => book?.[field]),
+    ].filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    return [
+      { key: 'currentStatus', label: 'Status', options: options('currentStatus', config.currentStatuses) },
+      { key: 'category', label: 'Category', options: options('category', config.categories) },
+      { key: 'location', label: 'Location', options: options('location', config.locations) },
+      { key: 'language', label: 'Language', options: options('language') },
+      { key: 'author', label: 'Author', options: options('author') },
+      { key: 'person', label: 'Reader', options: options('person', (appData.people || []).map(person => person.name)) },
+    ];
+  }, [appData.books, appData.config, appData.people]);
 
   const localTodayKey = getLocalDateKey();
   const dueDateKey = (value) => {
@@ -583,6 +640,8 @@ This is a gentle reminder regarding the books borrowed from my library:
   // ---- Android hardware back button: close overlays -> go up one screen -> home -> exit ----
   const backRef = useRef(null);
   backRef.current = () => {
+    if (premiumScreen) { setPremiumScreen(null); return true; }
+    if (openBookFilter) { setOpenBookFilter(null); return true; }
     if (restoreConfirmFile) { setRestoreConfirmFile(null); return true; }
     if (accountModal) { setAccountModal(false); return true; }
     if (wishlistModal) { setWishlistModal(null); return true; }
@@ -592,7 +651,7 @@ This is a gentle reminder regarding the books borrowed from my library:
     if (bookModal) { setBookModal(null); return true; }
     if (drawerOpen) { setDrawerOpen(false); return true; }
     if (searchQuery) { setSearchQuery(''); return true; }
-    if (activeTab === 'bookDetail') { setActiveTab('books'); return true; }
+    if (activeTab === 'bookDetail') { leaveBookDetails(); return true; }
     if (activeTab === 'personDetail') { setActiveTab('persons'); return true; }
     if (activeTab === 'tagView') { setActiveTab('books'); setSelectedTag(null); return true; }
     if (activeTab !== 'home') { setActiveTab('home'); return true; }
@@ -669,11 +728,27 @@ This is a gentle reminder regarding the books borrowed from my library:
         onAddCategory={() => { setDrawerOpen(false); setAdminConfigModal({ type: 'Category' }); }}
         onAddLocation={() => { setDrawerOpen(false); setAdminConfigModal({ type: 'Location' }); }}
         onAddStatus={() => { setDrawerOpen(false); setAdminConfigModal({ type: 'Current_Status' }); }}
-        onExportBackup={() => handleExportFullBackup('Export full library data')}
+        isPro={premiumState.pro}
+        onPremium={() => { setDrawerOpen(false); setPremiumScreen(premiumState.pro ? 'cloud' : 'plans'); }}
+        onCloudBackup={() => { setDrawerOpen(false); setPremiumScreen('cloud'); }}
+        profile={{...premiumState, name: accountUser?.displayName || premiumState.name, photo: accountUser?.photoURL || premiumState.photo}}
+        onShelfCheck={() => { setDrawerOpen(false); setActiveTab('shelfCheck'); }}
+        onReadingYear={() => { setDrawerOpen(false); setActiveTab('readingYear'); }}
+        onCatalog={async format => {
+          setDrawerOpen(false);
+          try {
+            await saveAndShareBlob(catalogFile(appData.books || [], format), 'B-wise Catalog.' + format, t('meta.export'));
+          } catch (error) {
+            if (!isShareCancel(error)) triggerStatus(t('export.failed', { error: error.message }), false);
+          }
+        }}
+        onExportBackup={() => handleExportFullBackup(t('export.backup'))}
         onRestoreClick={() => { if (backupFileInputRef.current) { backupFileInputRef.current.value = ''; backupFileInputRef.current.click(); } }}
         onAccount={() => { setDrawerOpen(false); setAccountModal(true); }}
         onCallDeveloper={() => handleDirectDial('917218838122')}
       />
+      <PremiumFlow key={premiumScreen ? 'open' : 'closed'} screen={premiumScreen} onScreen={setPremiumScreen}
+        state={premiumState} onState={setPremiumState} onRestored={setAppData} />
       <input type="file" accept="*/*,.csv,text/csv,application/csv,application/vnd.ms-excel,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('legacy.Select library backup CSV')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
 
       {accountModal && (
@@ -730,7 +805,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                   const matchBooks = (appData.books || []).filter(b =>
                     (b.title || '').toLowerCase().includes(q) ||
                     (b.author || '').toLowerCase().includes(q) ||
-                    (b.category || '').toLowerCase().includes(q) ||
+                    (categoryLabel(b.category) || '').toLowerCase().includes(q) ||
                     (b.location || '').toLowerCase().includes(q)
                   ).slice(0, 4);
 
@@ -757,9 +832,9 @@ This is a gentle reminder regarding the books borrowed from my library:
                         >
                           <div className="max-w-[70%]">
                             <p className="text-[11px] font-black truncate text-forest leading-tight">{b.title}</p>
-                            <p className="text-[9px] text-stone-500 truncate">{b.author} • {b.category}</p>
+                            <p className="text-[9px] text-stone-500 truncate">{b.author} • {categoryLabel(b.category)}</p>
                           </div>
-                          <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-sand/30 text-stone-700">{b.location}</span>
+                          <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-sand/30 text-stone-700">{displayValue(b.location)}</span>
                         </div>
                       ))}
 
@@ -783,7 +858,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                               <p className="text-[9px] text-stone-500">{p.phone || 'Reader'}</p>
                             </div>
                             <span className={`text-[8.5px] font-black px-1.5 py-0.5 rounded ${holdingCount > 0 ? 'bg-amber-200 text-amber-900' : 'bg-stone-200 text-stone-700'}`}>
-                              {holdingCount} Holding
+                              {formatKpiNumber(holdingCount)} {t('legacy.Holding')}
                             </span>
                           </div>
                         );
@@ -815,9 +890,7 @@ This is a gentle reminder regarding the books borrowed from my library:
               <button onClick={() => setAlertsOpen(false)} aria-label={t('legacy.Close notifications')}><i className="fa-solid fa-xmark"></i></button>
             </div>
             {dueAlertBooks.length > 0 && <div className="p-3 border-b border-sand/40 space-y-2">
-              <p className="text-[10px] font-black uppercase text-rose-700">
-                {t('legacy.Overdue and due today · {{count}}', { count: dueAlertBooks.length })}
-              </p>
+              <p className="text-[10px] font-black uppercase text-rose-700">{t('counts.dueLoans', { count: formatKpiNumber(dueAlertBooks.length) })}</p>
               {dueAlertBooks.slice(0, 5).map(book => {
                 const reader = (appData.people || []).find(p => String(p.name || '').toLowerCase() === String(book.person || '').toLowerCase());
                 const phone = String(reader?.phone || '').replace(/\D/g, '');
@@ -850,95 +923,59 @@ This is a gentle reminder regarding the books borrowed from my library:
         )}
 
         {/* DARK GRADIENT TOP KPI CARD (Dynamic Titles per Active Screen) */}
-        {activeTab !== 'personDetail' && activeTab !== 'bookDetail' && activeTab !== 'progress' && (
+        {activeTab !== 'shelfCheck' && activeTab !== 'readingYear' && activeTab !== 'personDetail' && activeTab !== 'bookDetail' && (
           <div
             className="mt-3 mx-3.5 shadow-[0_4px_16px_rgba(4,115,114,0.35)] border border-white/15 rounded-2xl grid grid-cols-5 divide-x divide-white/10 text-center py-3 text-white flex-none"
             style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
           >
             <div className="px-1">
-              <p className="text-[9px] uppercase font-bold tracking-widest text-white/80">
-                {activeTab === 'persons' ? 'All Books' : 'Books'}
+              <p className="text-[9px] uppercase font-bold leading-tight [overflow-wrap:anywhere] text-white/80">
+                {t(activeTab === 'persons' ? 'kpi.allBooks' : 'kpi.books')}
               </p>
-              <p className="text-base font-black text-amber-200 mt-0.5">{currentKpis.all || 0}</p>
+              <p className="text-base font-black text-sand mt-0.5">{formatKpiNumber(currentKpis.all)}</p>
             </div>
             <div className="px-1">
-              <p className="text-[9px] uppercase font-bold tracking-widest text-white/80">
-                {activeTab === 'persons' ? 'Returned' : 'With Me'}
+              <p className="text-[9px] uppercase font-bold leading-tight [overflow-wrap:anywhere] text-white/80">
+                {t(activeTab === 'persons' ? 'kpi.returned' : 'kpi.withMe')}
               </p>
-              <p className="text-base font-black text-emerald-300 mt-0.5">{currentKpis.withMe || 0}</p>
+              <p className="text-base font-black text-sand mt-0.5">{formatKpiNumber(currentKpis.withMe)}</p>
             </div>
             <div className="px-1">
-              <p className="text-[9px] uppercase font-bold tracking-widest text-white/80">
-                {activeTab === 'persons' ? 'Holding' : 'Out'}
+              <p className="text-[9px] uppercase font-bold leading-tight [overflow-wrap:anywhere] text-white/80">
+                {t(activeTab === 'persons' ? 'kpi.holding' : 'kpi.out')}
               </p>
-              <p className="text-base font-black text-orange-300 mt-0.5">{currentKpis.lent || 0}</p>
+              <p className="text-base font-black text-sand mt-0.5">{formatKpiNumber(currentKpis.lent)}</p>
             </div>
             <div className="px-1">
-              <p className="text-[9px] uppercase font-bold tracking-widest text-white/80">
-                {activeTab === 'wishlist' ? 'To Get' : (activeTab === 'persons' ? 'Gifted' : 'Wishlist')}
+              <p className="text-[9px] uppercase font-bold leading-tight [overflow-wrap:anywhere] text-white/80">
+                {t(activeTab === 'wishlist' ? 'kpi.toGet' : activeTab === 'persons' ? 'kpi.gifted' : 'kpi.wishlist')}
               </p>
-              <p className="text-base font-black text-purple-300 mt-0.5">{currentKpis.wishlisted || 0}</p>
+              <p className="text-base font-black text-sand mt-0.5">{formatKpiNumber(currentKpis.wishlisted)}</p>
             </div>
             <div className="px-1">
-              <p className="text-[9px] uppercase font-bold tracking-widest text-white/80">{t('legacy.Worth')}</p>
-              <p className="text-sm font-black text-sand mt-0.5 truncate">₹{(currentKpis.totalWorth || 0).toLocaleString('en-IN')}</p>
+              <p className="text-[9px] uppercase font-bold leading-tight [overflow-wrap:anywhere] text-white/80">{t('kpi.worth')}</p>
+              <p className="text-sm font-black text-sand mt-0.5 truncate">₹{formatKpiNumber(currentKpis.totalWorth)}</p>
             </div>
           </div>
         )}
 
         <div className="flex-1 px-3.5 pt-4">
 
-          {/* FILTER BAR APPLIES ACROSS HOME & BOOKS */}
           {(activeTab === 'home' || activeTab === 'books') && (
-            <div className="bg-white p-2.5 rounded-xl border border-sand/50 shadow-sm space-y-2 mb-4">
-              <div className="grid grid-cols-3 gap-1.5 text-[10px] font-bold">
-                <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="bg-alabaster border border-sand/60 rounded p-1.5 text-charcoal outline-none">
-                  <option value="ALL">{t('legacy.Status: All')}</option>
-                  {((appData.config && appData.config.currentStatuses) || []).map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
-                <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} className="bg-alabaster border border-sand/60 rounded p-1.5 text-charcoal outline-none">
-                  <option value="ALL">{t('legacy.Category: All')}</option>
-                  {((appData.config && appData.config.categories) || []).map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-                <select value={filterLanguage} onChange={e => setFilterLanguage(e.target.value)} className="bg-alabaster border border-sand/60 rounded p-1.5 text-charcoal outline-none">
-                  <option value="ALL">{t('legacy.Language: All')}</option>
-                  {(filterOptions.languages || []).map(l => <option key={l} value={l}>{l}</option>)}
-                </select>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5 text-[10px] font-bold items-center">
-                <select value={filterAuthor} onChange={e => setFilterAuthor(e.target.value)} className="bg-alabaster border border-sand/60 rounded p-1.5 text-charcoal outline-none">
-                  <option value="ALL">{t('legacy.Author: All')}</option>
-                  {(filterOptions.authors || []).map(a => <option key={a} value={a}>{a}</option>)}
-                </select>
-                <select value={filterPerson} onChange={e => setFilterPerson(e.target.value)} className="bg-alabaster border border-sand/60 rounded p-1.5 text-charcoal outline-none">
-                  <option value="ALL">{t('legacy.Person: All')}</option>
-                  {(appData.people || []).map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
-                </select>
-                <select value={filterLocation} onChange={e => setFilterLocation(e.target.value)} className="bg-alabaster border border-sand/60 rounded p-1.5 text-charcoal outline-none">
-                  <option value="ALL">{t('legacy.Location: All')}</option>
-                  {((appData.config && appData.config.locations) || []).map(l => <option key={l} value={l}>{l}</option>)}
-                </select>
-                <div className="flex justify-end">
-                  <button
-                    onClick={handleResetFilters}
-                    className="w-full bg-sand/30 text-forest rounded py-1 px-2 uppercase text-[9px] font-extrabold flex items-center justify-center space-x-1 hover:bg-sand/50 active:scale-95 transition-all shadow-xs"
-                    title={t('legacy.Reset all filters')}
-                  >
-                    <i className="fa-solid fa-arrow-rotate-left text-[8px]"></i>
-                    <span>{t('legacy.Reset')}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'progress' && (
-            <ProgressPage
-              completions={appData.readingCompletions}
-              readingGoal={appData.config?.readingGoal}
-              onSaveGoal={handleSaveReadingGoal}
+            <BookFilterStrip
+              groups={bookFilterGroups.map(group => ({ ...group, label: t(`legacy.${group.label}`) }))}
+              selections={bookFilters}
+              onChange={toggleBookFilter}
+              onReset={() => { setBookFilters({}); setSearchQuery(''); }}
+              openGroup={openBookFilter}
+              onOpenGroup={setOpenBookFilter}
             />
           )}
+
+          {activeTab === 'shelfCheck' && <ShelfCheck previousQuery={shelfReturn.current} onOpen={(book, query) => {
+            shelfReturn.current = query; setSelectedBook(book); setActiveTab('bookDetail');
+          }} books={appData.books || []} onAdd={book => setBookModal({isNew: true, book})} />}
+          {activeTab === 'readingYear' && <><ReadingYear books={appData.books || []} completions={appData.readingCompletions || []} readingGoal={appData.config.readingGoal} onSaveGoal={handleSaveReadingGoal} /><BrandingFooter onCallDeveloper={() => handleDirectDial('917218838122')} /></>}
 
           {/* TAB 1: HOME (CONNECTS FILTERS & SEARCH DIRECTLY TO SUMMARY TABLES) */}
           {activeTab === 'home' && (
@@ -949,7 +986,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                 badge={t('legacy.Status')}
                 rows={filteredBooks.filter(b => b.currentStatus !== 'WISHLISTED')}
                 onRowClick={b => { setSelectedBook(b); setActiveTab('bookDetail'); }}
-                onShare={() => handleExportPdf('st-1', 'Status_Summary.pdf', 'STATUS-WISE BOOKS SUMMARY')}
+                onShare={() => handleExportPdf('st-1', 'Status_Summary.pdf', t('export.status'))}
                 onCopyTitle={handleCopyTitle}
                 onOpenTag={handleOpenTagView}
               />
@@ -960,7 +997,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                 badge={t('legacy.Person')}
                 rows={filteredBooks.filter(b => b.person && (b.currentStatus === 'LENT' || (b.location || '').toUpperCase() === 'TO PERSON'))}
                 onRowClick={b => { setSelectedBook(b); setActiveTab('bookDetail'); }}
-                onShare={() => handleExportPdf('st-2', 'Lent_Summary.pdf', 'ACTIVE LENT SUMMARY')}
+                onShare={() => handleExportPdf('st-2', 'Lent_Summary.pdf', t('export.lent'))}
                 onCopyTitle={handleCopyTitle}
                 onOpenTag={handleOpenTagView}
               />
@@ -971,7 +1008,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                 badge={t('legacy.Location')}
                 rows={filteredBooks.filter(b => b.location)}
                 onRowClick={b => { setSelectedBook(b); setActiveTab('bookDetail'); }}
-                onShare={() => handleExportPdf('st-3', 'Location_Summary.pdf', 'LOCATION DISTRIBUTION SUMMARY')}
+                onShare={() => handleExportPdf('st-3', 'Location_Summary.pdf', t('export.location'))}
                 onCopyTitle={handleCopyTitle}
                 onOpenTag={handleOpenTagView}
               />
@@ -986,8 +1023,8 @@ This is a gentle reminder regarding the books borrowed from my library:
                 <div className="flex justify-between items-center px-3 py-2 bg-stone-100 border-b border-sand/40">
                   <span className="text-[10px] font-black uppercase tracking-wider text-forest">{t('legacy.Books Collections')}</span>
                   <div className="flex items-center space-x-3 text-stone-500">
-                    <span className="text-[9px] font-bold">{filteredBooks.length} books</span>
-                    <button onClick={() => handleExportPdf('books-table-export', 'Books_Collections.pdf', 'BOOKS COLLECTIONS DIRECTORY')} className="hover:text-forest" title={t('legacy.Export Table as PDF')}>
+                    <span className="text-[9px] font-bold">{t(filteredBooks.length === 1 ? 'counts.book' : 'counts.books', { count: formatKpiNumber(filteredBooks.length) })}</span>
+                    <button onClick={() => handleExportPdf('books-table-export', 'Books_Collections.pdf', t('export.collection'))} className="hover:text-forest" title={t('legacy.Export Table as PDF')}>
                       <i className="fa-solid fa-share-nodes text-xs"></i>
                     </button>
                   </div>
@@ -1026,24 +1063,26 @@ This is a gentle reminder regarding the books borrowed from my library:
                               </div>
                               <p className="text-[9px] text-stone-500 truncate flex items-center space-x-1">
                                 <button
+                                  data-pdf-text
                                   onClick={(e) => handleOpenTagView('author', b.author, e)}
                                   className="hover:underline hover:text-forest truncate text-left"
-                                  title={`Filter author: ${b.author}`}
+                                  title={`${t('legacy.Filter author:')} ${b.author}`}
                                 >
                                   {b.author || t('legacy.Unknown')}
                                 </button>
                                 <span>•</span>
                                 <button
+                                  data-pdf-text
                                   onClick={(e) => handleOpenTagView('category', b.category, e)}
                                   className="text-forest font-bold hover:underline hover:text-ochre"
-                                  title={`Filter category: ${b.category}`}
+                                  title={`${t('legacy.Filter category:')} ${categoryLabel(b.category)}`}
                                 >
-                                  {b.category || t('legacy.General')}
+                                  {categoryLabel(b.category) || t('legacy.General')}
                                 </button>
                               </p>
                             </td>
                             <td className="px-1.5 py-2 text-[10px]" onClick={(e) => { e.stopPropagation(); setBookModal({ isNew: false, book: b }); }} title={t('legacy.Edit Book Details')}>
-                              <p className="font-semibold text-stone-700 truncate hover:text-ochre">{b.initialStatus || '-'}</p>
+                              <p className="font-semibold text-stone-700 truncate hover:text-ochre">{displayValue(b.initialStatus) || '-'}</p>
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.bookInDate)}</p>
                             </td>
                             <td className="px-1.5 py-2" onClick={(e) => { e.stopPropagation(); setStatusModal({ book: b }); }} title={t('legacy.Edit Status / Lending')}>
@@ -1052,11 +1091,11 @@ This is a gentle reminder regarding the books borrowed from my library:
                               </span>
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.eventDate)}</p>
                               {b.currentStatus === 'LENT' && b.promiseReturnDate && (
-                                <p className="text-[8px] text-rose-700 font-bold mt-0.5 truncate">Due: {formatDisplayDate(b.promiseReturnDate)}</p>
+                                <p className="text-[8px] text-rose-700 font-bold mt-0.5 truncate">{t('legacy.Due:')} {formatDisplayDate(b.promiseReturnDate)}</p>
                               )}
                             </td>
                             <td className="px-2 py-2 text-[10px]">
-                              <span className="font-bold text-stone-700 truncate block">{b.location}</span>
+                              <span className="font-bold text-stone-700 truncate block">{displayValue(b.location)}</span>
                               {b.person && <p className="text-[8px] text-forest truncate">@{b.person}</p>}
                             </td>
                           </tr>
@@ -1139,7 +1178,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                             : 'bg-alabaster text-stone-600 hover:bg-sand/30 border border-sand/40'
                         }`}
                       >
-                        ALL ({allCombinedWishlist.length})
+                        {t('counts.all', { count: formatKpiNumber(allCombinedWishlist.length) })}
                       </button>
                       <button
                         onClick={() => setWishlistFilter('NOT_IN_POSSESSION')}
@@ -1149,7 +1188,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                             : 'bg-alabaster text-stone-600 hover:bg-sand/30 border border-sand/40'
                         }`}
                       >
-                        Not In Possession ({notInPossessionCount})
+                        {t('counts.notOwned', { count: formatKpiNumber(notInPossessionCount) })}
                       </button>
                       <button
                         onClick={() => setWishlistFilter('IN_POSSESSION')}
@@ -1159,7 +1198,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                             : 'bg-alabaster text-stone-600 hover:bg-sand/30 border border-sand/40'
                         }`}
                       >
-                        In Possession ({inPossessionCount})
+                        {t('counts.owned', { count: formatKpiNumber(inPossessionCount) })}
                       </button>
                     </div>
 
@@ -1176,7 +1215,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                           >
                             <i className="fa-solid fa-plus text-[9px]"></i><span>{t('legacy.Add Wishlist')}</span>
                           </button>
-                          <button onClick={() => handleExportPdf('wishlist-table-export', 'My_Books_Wishlist.pdf', 'MY BOOKS WISHLIST')} className="hover:text-forest p-1" title={t('legacy.Export Wishlist PDF')}>
+                          <button onClick={() => handleExportPdf('wishlist-table-export', 'My_Books_Wishlist.pdf', t('export.wishlist'))} className="hover:text-forest p-1" title={t('legacy.Export Wishlist PDF')}>
                             <i className="fa-solid fa-share-nodes text-xs"></i>
                           </button>
                         </div>
@@ -1225,23 +1264,25 @@ This is a gentle reminder regarding the books borrowed from my library:
                                       </div>
                                       <p className="text-[9px] text-stone-500 truncate">
                                         <button
+                                          data-pdf-text
                                           onClick={(e) => handleOpenTagView('author', w.author, e)}
                                           className="hover:underline hover:text-forest truncate"
-                                          title={`Filter author: ${w.author}`}
+                                          title={`${t('legacy.Filter author:')} ${w.author}`}
                                         >
-                                          {w.author || 'Unknown'}
+                                          {w.author || t('legacy.Unknown')}
                                         </button>
                                       </p>
                                     </td>
                                     <td className="px-2 py-2 text-[10px]">
                                       <button
+                                        data-pdf-text
                                         onClick={(e) => handleOpenTagView('category', w.category, e)}
                                         className="font-bold text-forest block truncate max-w-fit hover:underline hover:text-ochre"
-                                        title={`Filter category: ${w.category}`}
+                                        title={`${t('legacy.Filter category:')} ${categoryLabel(w.category)}`}
                                       >
-                                        {w.category || 'General'}
+                                        {categoryLabel(w.category) || t('legacy.General')}
                                       </button>
-                                      <span className="text-[9px] text-stone-500 mt-0.5 block truncate">{w.language || 'English'}</span>
+                                      <span className="text-[9px] text-stone-500 mt-0.5 block truncate">{displayValue(w.language) || t('legacy.English')}</span>
                                     </td>
                                     <td className="px-2 py-2 text-right">
                                       <span className={`text-[9.5px] font-black uppercase tracking-wider ${isAvailable ? 'text-emerald-700' : 'text-purple-700'}`}>
@@ -1278,7 +1319,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                         : 'bg-alabaster text-stone-600 hover:bg-sand/30 border border-sand/40'
                     }`}
                   >
-                    {st}
+                    {displayValue(st)}
                   </button>
                 ))}
               </div>
@@ -1287,7 +1328,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                 <div className="flex justify-between items-center px-3 py-2.5 bg-stone-100 border-b border-sand/40">
                   <h2 className="text-xs font-black uppercase tracking-wider text-forest">{t('legacy.Readers summary')}</h2>
                   <div className="flex items-center space-x-2">
-                    <button onClick={() => handleExportPdf('persons-table-export', 'Readers_Summary.pdf', 'READERS SUMMARY REPORT')} className="text-stone-500 hover:text-forest p-1.5 rounded active:scale-90" title={t('legacy.Export Summary PDF')}>
+                    <button onClick={() => handleExportPdf('persons-table-export', 'Readers_Summary.pdf', t('export.readers'))} className="text-stone-500 hover:text-forest p-1.5 rounded active:scale-90" title={t('legacy.Export Summary PDF')}>
                       <i className="fa-solid fa-share-nodes text-xs"></i>
                     </button>
                     <button onClick={() => setPersonModal({ isNew: true, person: {} })} className="no-print px-2.5 py-1 bg-forest text-white text-[10px] font-bold rounded-lg flex items-center space-x-1 active:scale-95 shadow-xs">
@@ -1337,7 +1378,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                               </td>
                               <td className="px-2 py-2.5 text-center">
                                 <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${holdingCount > 0 ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-stone-100 text-stone-700'}`}>
-                                  {totalBooksCount} {totalBooksCount === 1 ? 'Book' : 'Books'}
+                                  {t(totalBooksCount === 1 ? 'counts.book' : 'counts.books', { count: formatKpiNumber(totalBooksCount) })}
                                 </span>
                               </td>
                               <td className="px-2 py-2.5 text-right no-print">
@@ -1399,7 +1440,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                 }
               }}
               onDirectDial={() => handleDirectDial(selectedPerson.phone)}
-              onExportPdf={() => handleExportPdf('individual-person-report', `${selectedPerson.name}_Statement.pdf`, `${selectedPerson.name.toUpperCase()} - BOOKS STATEMENT`)}
+              onExportPdf={() => handleExportPdf('individual-person-report', `${selectedPerson.name}_Statement.pdf`, t('export.statement', { name: selectedPerson.name }))}
               onCallDeveloper={() => handleDirectDial('917218838122')}
             />
           )}
@@ -1416,7 +1457,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                   <span>{t('legacy.Back to Collections')}</span>
                 </button>
                 <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-forest text-alabaster border border-white/20">
-                  {selectedTag.type === 'author' ? t('legacy.Author') : t('legacy.Category')}: {selectedTag.value}
+                  {selectedTag.type === 'author' ? t('legacy.Author') : t('legacy.Category')}: {selectedTag.type === 'category' ? categoryLabel(selectedTag.value) : selectedTag.value}
                 </span>
               </div>
 
@@ -1424,7 +1465,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                 <div className="flex justify-between items-center px-3 py-2 bg-stone-100 border-b border-sand/40">
                   <div>
                     <h2 className="text-xs font-black uppercase tracking-wider text-forest">
-                      {selectedTag.value}
+                      {selectedTag.type === 'category' ? categoryLabel(selectedTag.value) : selectedTag.value}
                     </h2>
                     <p className="text-[9px] text-stone-500">
                       {selectedTag.type === 'author' ? t('legacy.Books written by this author') : t('legacy.Books categorized under this genre')}
@@ -1432,7 +1473,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                   </div>
                   <div className="flex items-center space-x-2">
                     <button
-                      onClick={() => handleExportPdf('tag-books-table-export', `${selectedTag.value.replace(/\s+/g, '_')}_Books.pdf`, `${selectedTag.value.toUpperCase()} - BOOKS REPORT`)}
+                      onClick={() => handleExportPdf('tag-books-table-export', `${selectedTag.value.replace(/\s+/g, '_')}_Books.pdf`, t('export.books', { name: selectedTag.value }))}
                       className="text-stone-500 hover:text-forest p-1 rounded active:scale-90"
                       title={t('legacy.Export Table as PDF')}
                     >
@@ -1457,7 +1498,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                           String(b[selectedTag.type] || '').trim().toLowerCase() === String(selectedTag.value).trim().toLowerCase()
                         );
                         if (tagBooks.length === 0) {
-                          return <tr><td colSpan="4" className="text-center py-8 text-stone-400 text-xs">No matching books for this {selectedTag.type}.</td></tr>;
+                          return <tr><td colSpan="4" className="text-center py-8 text-stone-400 text-xs">{t('legacy.No matching records')}</td></tr>;
                         }
                         return tagBooks.map(b => (
                           <tr
@@ -1479,22 +1520,24 @@ This is a gentle reminder regarding the books borrowed from my library:
                               </div>
                               <p className="text-[9px] text-stone-500 truncate flex items-center space-x-1">
                                 <button
+                                  data-pdf-text
                                   onClick={(e) => handleOpenTagView('author', b.author, e)}
                                   className="hover:underline hover:text-forest truncate text-left"
                                 >
-                                  {b.author || 'Unknown'}
+                                  {b.author || t('legacy.Unknown')}
                                 </button>
                                 <span>•</span>
                                 <button
+                                  data-pdf-text
                                   onClick={(e) => handleOpenTagView('category', b.category, e)}
                                   className="text-forest font-bold hover:underline hover:text-ochre"
                                 >
-                                  {b.category || 'General'}
+                                  {categoryLabel(b.category) || t('legacy.General')}
                                 </button>
                               </p>
                             </td>
                             <td className="px-1.5 py-2 text-[10px]" onClick={(e) => { e.stopPropagation(); setBookModal({ isNew: false, book: b }); }}>
-                              <p className="font-semibold text-stone-700 truncate hover:text-ochre">{b.initialStatus || '-'}</p>
+                              <p className="font-semibold text-stone-700 truncate hover:text-ochre">{displayValue(b.initialStatus) || '-'}</p>
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.bookInDate)}</p>
                             </td>
                             <td className="px-1.5 py-2" onClick={(e) => { e.stopPropagation(); setStatusModal({ book: b }); }}>
@@ -1504,7 +1547,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.eventDate)}</p>
                             </td>
                             <td className="px-2 py-2 text-[10px]">
-                              <span className="font-bold text-stone-700 truncate block">{b.location}</span>
+                              <span className="font-bold text-stone-700 truncate block">{displayValue(b.location)}</span>
                               {b.person && <p className="text-[8px] text-forest truncate">@{b.person}</p>}
                             </td>
                           </tr>
@@ -1521,8 +1564,9 @@ This is a gentle reminder regarding the books borrowed from my library:
           {/* TAB 6: DEDICATED SINGLE BOOK JOURNEY & LIFECYCLE TIMELINE PAGE */}
           {activeTab === 'bookDetail' && selectedBook && (
             <BookJourneyPage
+              onUpdated={setAppData}
               book={(appData.books || []).find(b => b.id === selectedBook.id) || selectedBook}
-              onBack={() => setActiveTab('books')}
+              onBack={leaveBookDetails}
               onEditDetails={() => setBookModal({ isNew: false, book: (appData.books || []).find(b => b.id === selectedBook.id) || selectedBook })}
               onEditStatus={() => setStatusModal({ book: (appData.books || []).find(b => b.id === selectedBook.id) || selectedBook })}
               onNavigateToPerson={(personName) => {
@@ -1531,10 +1575,10 @@ This is a gentle reminder regarding the books borrowed from my library:
                   setSelectedPerson(foundP);
                   setActiveTab('personDetail');
                 } else {
-                  alert('Reader profile not found for ' + personName);
+                  alert(t('values.Reader missing', {name: personName}));
                 }
               }}
-              onExportPdf={() => handleExportPdf('book-journey-report', `${selectedBook.title.replace(/\s+/g, '_')}_Journey.pdf`, `${selectedBook.title.toUpperCase()} - BOOK JOURNEY`)}
+              onExportPdf={() => handleExportPdf('book-journey-report', `${selectedBook.title.replace(/\s+/g, '_')}_Journey.pdf`, t('export.journey', { name: selectedBook.title }))}
               onCallDeveloper={() => handleDirectDial('917218838122')}
               onCopyTitle={handleCopyTitle}
               onOpenTag={handleOpenTagView}
@@ -1543,8 +1587,8 @@ This is a gentle reminder regarding the books borrowed from my library:
         </div>
       </div>
 
-      {/* DARK BOTTOM NAVIGATION BAR */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-xl mx-auto bg-forest text-alabaster h-[64px] flex items-center justify-around z-40 px-1 shadow-[0_-4px_20px_rgba(0,0,0,0.25)]">
+      {/* DARK BOTTOM NAVIGATION BAR WITH ENLARGED CENTER PLUS FAB */}
+      <nav className="floating-library-nav fixed inset-x-3 max-w-xl mx-auto rounded-3xl text-alabaster h-[64px] flex items-center justify-around z-40 px-2 shadow-[0_-4px_20px_rgba(0,0,0,0.25)]">
         {/* Helper style object for the dark-to-white gradient icon */}
         {(() => {
           const activeIconGradient = {
@@ -1586,15 +1630,17 @@ This is a gentle reminder regarding the books borrowed from my library:
                 </span>
               </button>
 
-              <button
-                onClick={() => setBookModal({ isNew: true, book: {} })}
-                className="shrink-0 w-11 h-11 rounded-full text-white shadow-xl border-[3px] border-[#F4F1EA] flex items-center justify-center active:scale-90 transition-transform"
-                style={{ background: 'linear-gradient(135deg, #047372 0%, #38D0C9 100%)' }}
-                title={t('legacy.New Entry')}
-                aria-label={t('legacy.New Entry')}
-              >
-                <i className="fa-solid fa-plus text-xl font-black drop-shadow-sm"></i>
-              </button>
+              {/* OVERLAPPING LARGE FLOATING '+' BUTTON WITH GRADIENT FILL & NO RING */}
+              <div className="absolute left-1/2 -translate-x-1/2 -top-6">
+                <button
+                  onClick={() => setBookModal({ isNew: true, book: {} })}
+                  className="w-[62px] h-[62px] rounded-full text-white shadow-xl border-[4px] border-[#F4F1EA] flex items-center justify-center active:scale-90 transition-transform"
+                  style={{ background: 'linear-gradient(135deg, #047372 0%, #38D0C9 100%)' }}
+                  title={t('legacy.New Entry')}
+                >
+                  <span aria-hidden="true" className="nav-flip"><i className="fa-solid fa-plus" /><img src="/brand-white.png" alt="" /></span>
+                </button>
+              </div>
 
               <button
                 onClick={() => setActiveTab('persons')}
@@ -1626,20 +1672,7 @@ This is a gentle reminder regarding the books borrowed from my library:
                 </span>
               </button>
 
-              <button
-                onClick={() => setActiveTab('progress')}
-                className={`flex flex-col items-center justify-center flex-1 py-1 transition-all ${
-                  activeTab === 'progress' ? 'scale-110' : 'hover:opacity-100 opacity-70'
-                }`}
-              >
-                <i
-                  className="fa-solid fa-chart-line text-xl"
-                  style={activeTab === 'progress' ? activeIconGradient : { color: '#D4C1A3' }}
-                ></i>
-                <span className={`text-[9px] mt-0.5 tracking-wide ${activeTab === 'progress' ? 'text-white font-black' : 'text-sand/80 font-medium'}`}>
-                  {t('progress.tab')}
-                </span>
-              </button>
+
             </>
           );
         })()}
@@ -1648,6 +1681,7 @@ This is a gentle reminder regarding the books borrowed from my library:
       {/* MID-CENTER MODALS WITH EXPLICIT FEEDBACK */}
       {bookModal && (
         <BookDetailsModal
+          authors={authorNames}
           isNew={bookModal.isNew}
           initial={bookModal.book}
           config={appData.config}
@@ -1704,6 +1738,7 @@ This is a gentle reminder regarding the books borrowed from my library:
 
       {wishlistModal && (
         <WishlistFormModal
+          authors={authorNames}
           isNew={wishlistModal.isNew}
           initial={wishlistModal.item}
           config={appData.config}
@@ -1726,7 +1761,7 @@ This is a gentle reminder regarding the books borrowed from my library:
               <h3 className="text-sm font-black uppercase tracking-wide">{t('legacy.Restore Database')}</h3>
             </div>
             <p className="text-xs text-charcoal font-medium">
-              {t('legacy.Restoring')} <b>{restoreConfirmFile.fileName}</b> will replace this phone’s books, reader records, configuration, and wishlist data.
+              <b>{restoreConfirmFile.fileName}</b> · {t('values.Restoring this file will replace your library.')}
             </p>
             <p className="rounded-lg bg-sand/20 p-2 text-xs font-bold text-forest">
               {t('legacy.Backup contents: {{books}} books, {{people}} readers, and {{wishlist}} wishlist items.', {

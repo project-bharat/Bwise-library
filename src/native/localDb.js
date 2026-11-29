@@ -1,3 +1,4 @@
+import { catalogCategories } from '../genres';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { getItemStrict } from './storage';
@@ -16,25 +17,32 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 
 function normalizePayload(value) {
   const source = value && typeof value === 'object' ? value : {};
+  const config = { ...clone(EMPTY_INITIAL_DATA.config), ...source.config };
+  if (!config.genreCatalogVersion) {
+    config.categories = [...new Set([...(config.categories || []), ...catalogCategories])];
+    config.genreCatalogVersion = 1;
+  }
+  const year = new Date().getFullYear();
+  const oldGoal = Number(globalThis.localStorage?.getItem('bwise-reading-goal-' + year));
+  if (!config.readingGoal && oldGoal >= 1 && oldGoal <= 9999) config.readingGoal = { year, target: oldGoal };
   const books = Array.isArray(source.books) ? source.books : [];
-  const readingCompletions = Array.isArray(source.readingCompletions)
-    ? source.readingCompletions.filter(item => item && typeof item === 'object' && item.bookId != null)
-    : [];
-  const knownCompletionIds = new Set(readingCompletions.map(item => String(item.bookId)));
-  books.forEach(book => {
-    const bookId = String(book?.id || '');
-    if (bookId && isFinishedReading(book.readingStatus) && !knownCompletionIds.has(bookId)) {
-      readingCompletions.push({ bookId, completedAt: '', legacy: true });
-      knownCompletionIds.add(bookId);
+  const readingCompletions = Array.isArray(source.readingCompletions) ? source.readingCompletions.filter(item => item?.bookId != null) : [];
+  const known = new Set(readingCompletions.map(item => String(item.bookId)));
+  for (const book of books) {
+    if (!book?.id || known.has(String(book.id))) continue;
+    const entry = book.journey?.find?.(item => isFinishedReading(item?.readingStatus || item?.newStatus) && /^\d{4}-\d{2}-\d{2}/.test(item.changeDate));
+    if (entry || isFinishedReading(book.readingStatus)) {
+      readingCompletions.push({ bookId: book.id, completedAt: entry?.changeDate.slice(0, 10) || '', legacy: !entry });
+      known.add(String(book.id));
     }
-  });
+  }
   return {
     ...clone(EMPTY_INITIAL_DATA),
     ...source,
     schemaVersion: Math.max(2, Number(source.schemaVersion) || 1),
     status: 'success',
     offline: false,
-    config: { ...clone(EMPTY_INITIAL_DATA.config), ...(source.config || {}) },
+    config,
     books,
     people: Array.isArray(source.people) ? source.people : [],
     wishlist: Array.isArray(source.wishlist) ? source.wishlist : [],
@@ -101,12 +109,14 @@ async function replacePayloadFile(serialized, rotateBackup) {
   const current = await readStoredFile(DATA_FILE);
 
   if (current !== null && rotateBackup) {
+    let validCurrent = false;
     try {
       validateStoredPayload(current);
-      await writeStoredFile(BACKUP_FILE, current);
+      validCurrent = true;
     } catch (_) {
       await quarantineStoredFile(current);
     }
+    if (validCurrent) await writeStoredFile(BACKUP_FILE, current);
   }
 
   try {
@@ -215,7 +225,8 @@ function rebuildPeople(payload) {
   const peopleByName = new Map();
   payload.people.forEach(person => {
     if (person && person.name) {
-      peopleByName.set(String(person.name).toLowerCase(), { ...person, records: [] });
+      const history = (Array.isArray(person.records) ? person.records : []).filter(record => record && !record.librarySnapshot);
+      peopleByName.set(String(person.name).toLowerCase(), { ...person, records: history });
     }
   });
 
@@ -225,7 +236,13 @@ function rebuildPeople(payload) {
     const key = name.toLowerCase();
     if (!peopleByName.has(key)) peopleByName.set(key, { name, phone: '', address: '', email: '', records: [] });
     const person = peopleByName.get(key);
+    // Older versions stored the current assignment alongside historical ledger rows.
+    const previous = person.records.findIndex(record => !record.recordId && String(record.bookId || record.id) === String(book.id)
+      && (record.eventDate === book.eventDate || String(record.personStatus).toLowerCase() === 'holding'));
+    const snapshot = previous < 0 ? {} : person.records.splice(previous, 1)[0];
     person.records.push({
+      ...snapshot,
+      librarySnapshot: true,
       id: book.id,
       bookId: book.id,
       title: book.title,
@@ -244,10 +261,17 @@ function rebuildPeople(payload) {
   return payload;
 }
 
-export async function getLocalPayload() {
+async function readLibrary() {
   const payload = await loadPayload();
   const result = clone(rebuildPeople(payload));
   if (payload.recoveryNotice) result.recoveryNotice = payload.recoveryNotice;
+  return result;
+}
+
+// Reads may migrate or recover a snapshot, so serialize them with mutations.
+export function getLocalPayload() {
+  const result = mutationQueue.then(readLibrary);
+  mutationQueue = result.catch(() => {});
   return result;
 }
 
@@ -502,6 +526,28 @@ async function mutateLocalNow(method, args = []) {
       ].join('\r\n');
     }
 
+    case 'saveEditionCover': {
+      const book = payload.books.find(item => item.id === value.id);
+      if (!book || book.isbn !== value.isbn || book.coverData) return clone(payload);
+      book.coverData = value.coverData;
+      break;
+    }
+
+    case 'applyEditionLookup': {
+      const book = payload.books.find(item => item.id === value.id);
+      if (!book || book.isbn !== value.isbn || book.metadataStatus !== 'pending') return clone(payload);
+      if (value.info) {
+        if (!book.language && value.info.language) book.language = value.info.language;
+        if (!book.category && payload.config.categories.includes(value.info.category)) book.category = value.info.category;
+        if (book.amount == null && value.info.amount != null) book.amount = value.info.amount;
+        if (!book.coverData && value.info.coverData) book.coverData = value.info.coverData;
+        if (book.title === book.isbn) book.title = value.info.title;
+        if ((!book.author || book.author === 'Unknown') && value.info.author) book.author = value.info.author;
+      }
+      book.metadataStatus = value.info ? 'complete' : 'missing';
+      break;
+    }
+
     case 'exportBooksCsv':
       return recordsToCsv('Books', payload.books);
     case 'exportPersonsLedgerCsv':
@@ -529,6 +575,26 @@ function recordsToCsv(title, records) {
 // Serialize complete read-modify-write operations so rapid edits cannot overwrite each other.
 export function mutateLocal(method, args = []) {
   const operation = () => mutateLocalNow(method, args);
+  const result = mutationQueue.then(operation, operation);
+  mutationQueue = result.catch(() => {});
+  return result;
+}
+
+export function restoreCloudLibrary(payload) {
+  const operation = async () => {
+    const lists = ['books', 'people', 'wishlist'];
+    if (!payload || !payload.config || typeof payload.config !== 'object' || Array.isArray(payload.config)
+        || lists.some(key => !Array.isArray(payload[key])
+          || payload[key].some(item => !item || typeof item !== 'object' || Array.isArray(item)))
+        || payload.books.some(book => typeof book.title !== 'string')
+        || payload.people.some(person => typeof person.name !== 'string')
+        || payload.wishlist.some(item => typeof item.title !== 'string')) {
+      throw new Error('invalidBackup');
+    }
+    const normalized = normalizePayload(payload);
+    await persistPayload(normalized);
+    return { data: clone(rebuildPeople(normalizePayload(clone(normalized)))), serialized: JSON.stringify(normalized) };
+  };
   const result = mutationQueue.then(operation, operation);
   mutationQueue = result.catch(() => {});
   return result;

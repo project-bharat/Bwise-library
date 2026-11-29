@@ -1,14 +1,34 @@
-import React from 'react';
+import { displayValue } from '../i18n';
+import { categoryLabel } from '../genres';
+import EditionCover from './EditionCover';
+import React, { useEffect } from 'react';
+import { lookupEdition } from '../bookMetadata';
+import { isbn13 } from '../isbn';
+import { mutateLocal } from '../native/localDb';
 import { useTranslation } from '../i18n/useTranslation';
 import BrandingFooter from './BrandingFooter';
 import { displayStatus, formatDisplayDate, getStatusBadgeStyle } from '../utils';
 
 // STREAMLINED BOOK PROFILE & "BOOK JOURNEY" TIMELINE
-export default function BookJourneyPage({ book, onBack, onEditDetails, onEditStatus, onNavigateToPerson, onExportPdf, onCallDeveloper, onCopyTitle, onOpenTag }) {
+export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails, onEditStatus, onNavigateToPerson, onExportPdf, onCallDeveloper, onCopyTitle, onOpenTag }) {
   const { t } = useTranslation();
+  useEffect(() => {
+    if (book.coverData || !isbn13(book.isbn)) return;
+    let active = true;
+    async function findCover() {
+      const edition = await lookupEdition(book.isbn);
+      if (!active || !edition?.coverData) return;
+      const updated = await mutateLocal('saveEditionCover', [{
+        id: book.id, isbn: book.isbn, coverData: edition.coverData
+      }]);
+      if (active) onUpdated(updated);
+    }
+    findCover().catch(() => {}); // The upload control stays available offline.
+    return () => { active = false; };
+  }, [book.id, book.isbn, book.coverData, onUpdated]);
   const cSt = String(book.currentStatus || 'UNREAD').toUpperCase();
   const loc = String(book.location || 'At Home');
-  const isAvailable = (cSt === 'UNREAD' || cSt === 'DONE') && (loc.toUpperCase() === 'AT HOME' || loc.toUpperCase() === 'AT OFFICE') && loc !== 'To Person';
+  const isAvailable = ['UNREAD','DONE','READING','FINISHED','COLLECTED','MY COLLECTION'].includes(cSt) && !book.person && loc !== 'To Person';
 
   const rawJourney = (book.journey && book.journey.length > 0) ? [...book.journey] : [];
 
@@ -21,7 +41,7 @@ export default function BookJourneyPage({ book, onBack, onEditDetails, onEditSta
     location: initialAcqLoc,
     person: '',
     isInitial: true,
-    notes: `${t('legacy.Acquired via')} ${book.initialStatus || t('legacy.Purchased')}`
+    notes: `${t('legacy.Acquired via')} ${displayValue(book.initialStatus) || t('legacy.Purchased')}`
   };
 
   const subsequentMilestones = rawJourney.map(m => ({
@@ -31,7 +51,9 @@ export default function BookJourneyPage({ book, onBack, onEditDetails, onEditSta
     location: m.location || 'At Home',
     person: m.person,
     isInitial: false,
-    notes: m.notes,
+    notes: m.notes?.startsWith('Updated status to ') && m.newStatus
+      ? [displayStatus(m.newStatus), displayValue(m.readingStatus), m.person, formatDisplayDate(m.promiseReturnDate || '')].filter(value => value && value !== '-').join(' · ')
+      : m.notes,
     promiseReturnDate: m.promiseReturnDate || ''
   }));
 
@@ -84,17 +106,21 @@ export default function BookJourneyPage({ book, onBack, onEditDetails, onEditSta
         className="text-white p-3 rounded-2xl shadow-[0_4px_16px_rgba(4,115,114,0.35)] border border-white/15 space-y-2.5"
         style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
       >
-        <div className="flex justify-between items-start">
-          <div className="max-w-[75%]">
+        <div className="flex items-start gap-3">
+          <button onClick={onEditDetails} title={t('meta.cover')} className="grid h-20 w-14 shrink-0 place-items-center overflow-hidden rounded bg-white/10">
+            <EditionCover isbn={book.isbn} coverData={book.coverData} />
+          </button>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
               <button
+                data-pdf-text
                 onClick={(e) => onOpenTag && onOpenTag('category', book.category, e)}
                 className="text-[9px] font-extrabold uppercase tracking-widest text-sand px-1.5 py-0.5 rounded-lg bg-white/10 border border-white/15 hover:bg-white/20 hover:text-white transition-colors"
-                title={`View all books in ${book.category}`}
+                title={`${t('legacy.Filter category:')} ${categoryLabel(book.category)}`}
               >
-                {book.category}
+                {categoryLabel(book.category)}
               </button>
-              <span className="text-[9px] font-medium text-sand/80">• {book.language}</span>
+              <span className="text-[9px] font-medium text-sand/80">• {displayValue(book.language)}</span>
               <span className="text-[9px] font-bold text-sand/90">• ₹{book.amount || 0}</span>
             </div>
             <div className="flex items-center space-x-1.5 mt-1">
@@ -105,13 +131,15 @@ export default function BookJourneyPage({ book, onBack, onEditDetails, onEditSta
               >
                 <i className="fa-regular fa-copy text-xs"></i>
               </button>
+
               <h1 className="text-base font-black leading-tight truncate">{book.title}</h1>
             </div>
             <p className="text-[11px] text-sand/90 font-medium">
               {t('legacy.By')} <button
+                   data-pdf-text
                    onClick={(e) => onOpenTag && onOpenTag('author', book.author, e)}
                    className="underline hover:text-white font-bold"
-                   title={`View all books by ${book.author}`}
+                   title={`${t('legacy.Filter author:')} ${book.author}`}
                  >
                    {book.author}
                  </button>
@@ -132,7 +160,7 @@ export default function BookJourneyPage({ book, onBack, onEditDetails, onEditSta
         }`}>
           <div className="flex items-center space-x-1.5">
             <i className={`fa-solid ${isAvailable ? 'fa-circle-check text-emerald-400' : 'fa-handshake text-amber-400'}`}></i>
-            <span>{isAvailable ? 'Available for Reader' : `${displayStatus(book.currentStatus)} (${book.location})`}</span>
+            <span>{isAvailable ? t('values.Available for Reader') : `${displayStatus(book.currentStatus)} (${displayValue(book.location)})`}</span>
           </div>
           {book.person && (
             <button
@@ -189,7 +217,7 @@ export default function BookJourneyPage({ book, onBack, onEditDetails, onEditSta
                         <i className="fa-solid fa-user mr-1"></i>@{item.person}
                       </button>
                       {item.promiseReturnDate && (
-                        <span className="text-rose-700 font-bold">Due: {formatDisplayDate(item.promiseReturnDate)}</span>
+                        <span className="text-rose-700 font-bold">{t('legacy.Due:')} {formatDisplayDate(item.promiseReturnDate)}</span>
                       )}
                     </div>
                   )}

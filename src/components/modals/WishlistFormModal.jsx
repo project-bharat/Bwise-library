@@ -1,9 +1,10 @@
+import { categoryLabel } from '../../genres';
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { libraryApi } from '../../native/libraryApi';
 
 // Dedicated Bookstore Wishlist Modal: Displays Initial & {t('legacy.Current Status')} ONLY when user chooses In Possession
-export default function WishlistFormModal({ isNew, initial, config, onClose, onSuccess }) {
+export default function WishlistFormModal({ authors = [], isNew, initial, config, onClose, onSuccess }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState(initial.title || '');
   const [author, setAuthor] = useState(initial.author || '');
@@ -71,19 +72,19 @@ export default function WishlistFormModal({ isNew, initial, config, onClose, onS
           </div>
           <div>
             <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Author')}</label>
-            <input type="text" value={author} onChange={e => setAuthor(e.target.value)} placeholder={t('legacy.Author name')} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 text-xs" />
+            <datalist id="library-authors">{authors.map(name => <option key={name} value={name} />)}</datalist><input list="library-authors" type="text" value={author} onChange={e => setAuthor(e.target.value)} placeholder={t('legacy.Author name')} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 text-xs" />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Category')}</label>
               <select value={category} onChange={e => setCategory(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1.5 text-xs">
-                {((config && config.categories) || []).map(c => <option key={c}>{c}</option>)}
+                {((config && config.categories) || []).map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
               </select>
             </div>
             <div>
               <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Language')}</label>
               <select value={language} onChange={e => setLanguage(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1.5 text-xs">
-                <option>{t('legacy.English')}</option><option>{t('legacy.Marathi')}</option><option>{t('legacy.Hindi')}</option><option>Sanskrit</option><option>Other</option>
+                <option value="English">{t('legacy.English')}</option><option value="Marathi">{t('legacy.Marathi')}</option><option value="Hindi">{t('legacy.Hindi')}</option><option value="Sanskrit">{t('values.Sanskrit')}</option><option value="Other">{t('values.Other')}</option>
               </select>
             </div>
           </div>
@@ -93,7 +94,7 @@ export default function WishlistFormModal({ isNew, initial, config, onClose, onS
               <input type="number" placeholder="250" value={amount} onChange={e => setAmount(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 text-xs font-bold" />
             </div>
             <div>
-              <label className="text-[9px] font-black uppercase text-stone-500">Acquisition {t('legacy.Status')}</label>
+              <label className="text-[9px] font-black uppercase text-stone-500">{t('values.Acquisition status')}</label>
               <select value={status} onChange={e => setStatus(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1.5 text-xs font-bold text-forest">
                 <option value="not in possession">{t('legacy.Not In Possession')}</option>
                 <option value="in possession">{t('legacy.In Possession (Add)')}</option>
@@ -142,7 +143,7 @@ export default function WishlistFormModal({ isNew, initial, config, onClose, onS
           <div className="pt-2 flex items-center space-x-2">
             <button type="button" onClick={onClose} className="w-1/3 py-2 bg-stone-100 text-stone-700 font-bold rounded text-xs uppercase active:scale-95">{t('legacy.Cancel')}</button>
             <button type="submit" disabled={isSubmitting} className="w-2/3 py-2 bg-forest text-alabaster font-black rounded text-xs uppercase tracking-wider active:scale-95 shadow">
-              {isSubmitting ? 'Saving...' : (isNew ? 'Add Wishlist' : 'Update Wishlist')}
+              {isSubmitting ? t('legacy.Saving...') : t('legacy.Save Wishlist')}
             </button>
           </div>
         </form>

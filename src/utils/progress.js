@@ -13,7 +13,7 @@ export const READING_BADGES = [
 
 export function normalizeAnnualReadingGoal(value, year = new Date().getFullYear()) {
   const target = Number(value?.year) === Number(year) ? Number(value.target) : DEFAULT_ANNUAL_READING_GOAL;
-  return Number.isInteger(target) && target >= 1 && target <= 5000
+  return Number.isInteger(target) && target >= 1 && target <= 9999
     ? target
     : DEFAULT_ANNUAL_READING_GOAL;
 }
@@ -39,8 +39,8 @@ export function summarizeReadingProgress(completions, year = new Date().getFullY
 
 export function validateAnnualReadingGoal(value) {
   const target = Number(value);
-  if (!Number.isInteger(target) || target < 1 || target > 5000) {
-    throw new Error('Choose a whole-number reading goal between 1 and 5000.');
+  if (!Number.isInteger(target) || target < 1 || target > 9999) {
+    throw new Error('Choose a whole-number reading goal between 1 and 9999.');
   }
   return target;
 }

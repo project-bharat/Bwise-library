@@ -1,3 +1,5 @@
+import { displayValue } from '../../i18n';
+import { categoryLabel } from '../../genres';
 import React, { useState, useEffect } from 'react';
 import { formatDisplayDate, getLocalDateKey } from '../../utils';
 import { useTranslation } from '../../i18n/useTranslation';
@@ -45,9 +47,8 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
   const handlePersonStatusChange = (newPStatus) => {
     setPersonStatus(newPStatus);
     if (newPStatus === 'Returned') {
-      const currentShelf = location !== 'To Person' ? location : '';
-      const firstShelf = (config?.locations || []).find(item => item !== 'To Person') || 'At Home';
-      setLocation(currentShelf || firstShelf);
+      const targetLoc = (config?.locations || []).find(item => item !== 'To Person') || 'At Home';
+      setLocation(targetLoc);
       setCurrentStatus('COLLECTED');
     } else if (newPStatus === 'Holding' || newPStatus === 'Gifted') {
       setLocation('To Person');
@@ -58,7 +59,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
   const handleSubmit = (e) => {
     e.preventDefault();
     if (location === 'To Person' && !person && personStatus === 'Holding') {
-      return alert('Please select a borrower.');
+      return alert(t('legacy.Please select a borrower.'));
     }
 
     setIsSubmitting(true);
@@ -78,7 +79,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
       .then(onSuccess)
       .catch((error) => {
         setIsSubmitting(false);
-        alert(`Unable to update book: ${error.message}`);
+        alert(t('values.Could not save: {{error}}', { error: error.message }));
       });
   };
 
@@ -101,9 +102,9 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
 
         {/* Read-Only Book Identity Card (Title, Author, In-Date, Price Not Editable Here) */}
         <div className="bg-forest text-white p-2.5 rounded-lg mb-2.5">
-          <p className="text-[10px] text-sand/80 font-bold uppercase tracking-wider">{book.category} • {book.language}</p>
+          <p className="text-[10px] text-sand/80 font-bold uppercase tracking-wider">{categoryLabel(book.category)} • {displayValue(book.language)}</p>
           <h3 className="font-extrabold text-xs text-white truncate leading-tight mt-0.5">{book.title}</h3>
-          <p className="text-[9.5px] text-sand/90 mt-0.5">{t('legacy.By')} {book.author || t('legacy.Unknown')} • ₹{book.amount || 0} • In: {formatDisplayDate(book.bookInDate)}</p>
+          <p className="text-[9.5px] text-sand/90 mt-0.5">{t('legacy.By')} {book.author || t('legacy.Unknown')} • ₹{book.amount || 0} • {formatDisplayDate(book.bookInDate)}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-2 text-xs">
@@ -176,7 +177,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
                 }}
                 className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 font-bold text-xs text-forest"
               >
-                <option value="">-- None / Select Reader --</option>
+                <option value="">{t('values.Select reader')}</option>
                 {(people || []).map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
               </select>
             </div>
@@ -216,7 +217,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
           <div className="pt-2 flex items-center space-x-2">
             <button type="button" onClick={onClose} className="w-1/3 py-2 bg-stone-100 text-stone-700 font-bold rounded text-xs uppercase active:scale-95">{t('legacy.Cancel')}</button>
             <button type="submit" disabled={isSubmitting} className="w-2/3 py-2 bg-forest text-alabaster font-black rounded text-xs uppercase tracking-wider active:scale-95 shadow">
-              {isSubmitting ? 'Saving...' : 'Update Status'}
+              {isSubmitting ? t('legacy.Saving...') : t('legacy.Update Status')}
             </button>
           </div>
         </form>

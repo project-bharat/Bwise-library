@@ -1,3 +1,4 @@
+import { displayValue, formatLocaleDate, formatLocaleNumber, getLanguage, t } from './i18n';
 // Standardized Short Date Formatter: dd-mmm-0yy (e.g., 10-aug-026)
 export const formatDisplayDate = (dateStr) => {
   if (!dateStr) return '-';
@@ -13,6 +14,7 @@ export const formatDisplayDate = (dateStr) => {
     }
     return String(dateStr);
   }
+  if (getLanguage() !== 'en') return formatLocaleDate(dateStr, { day: 'numeric', month: 'short', year: 'numeric' });
   const yr = String(d.getFullYear());
   const yrShort = yr.length === 4 ? '0' + yr.slice(-2) : yr;
   return `${String(d.getDate()).padStart(2, '0')}-${months[d.getMonth()]}-${yrShort}`;
@@ -28,9 +30,9 @@ export function getLocalDateKey(date = new Date()) {
 // User-Friendly Terminology: LENT -> OUT, DONE -> FINISHED
 export const displayStatus = (st) => {
   const u = String(st || '').toUpperCase();
-  if (u === 'DONE') return 'FINISHED';
-  if (u === 'LENT') return 'OUT';
-  return u;
+  if (u === 'DONE') return displayValue('FINISHED');
+  if (u === 'LENT') return displayValue('OUT');
+  return displayValue(u);
 };
 
 // Days Since Borrowed Calculation
@@ -39,7 +41,7 @@ export const calculateDaysSince = (dateStr) => {
   const start = new Date(dateStr);
   if (isNaN(start.getTime())) return '-';
   const days = Math.floor((new Date().getTime() - start.getTime()) / (1000 * 3600 * 24));
-  return days >= 0 ? `${days} days` : '0 days';
+  return formatLocaleNumber(Math.max(0, days)) + ' ' + t('legacy.days');
 };
 
 export function getStatusBadgeStyle(s) {

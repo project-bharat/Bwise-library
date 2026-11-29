@@ -1,9 +1,8 @@
 import React from 'react';
-import brandIcon from '../assets/brand-icon.png?inline';
 import SupportDeveloper from './SupportDeveloper';
 import { useTranslation } from '../i18n/useTranslation';
 
-export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddPerson, onAddCategory, onAddLocation, onAddStatus, onExportBackup, onRestoreClick, onAccount, onCallDeveloper, displayLanguage = 'en', onLanguageChange }) {
+export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddPerson, onAddCategory, onAddLocation, onAddStatus, profile, onShelfCheck, onReadingYear, onPremium, onCloudBackup, isPro, onCatalog, onExportBackup, onRestoreClick, onAccount, onCallDeveloper, displayLanguage = 'en', onLanguageChange }) {
   const { t } = useTranslation();
   return (
     <div className={`fixed inset-0 z-50 transition-all duration-300 ${isOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
@@ -14,18 +13,26 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
             className="p-4 text-white flex justify-between items-start shadow-md border-b border-white/10"
             style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
           >
-            <div className="flex items-center space-x-2.5">
-              <img src={brandIcon} alt="" className="w-10 h-10 rounded-xl shadow-md border border-white/20" />
-              <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-widest text-sand">{t('legacy.Library Manager')}</p>
-                <h2 className="text-lg font-black tracking-tight mt-0.5">{t('legacy.B-wise Library')}</h2>
+            <button type="button" onClick={onAccount} className="flex items-center space-x-2.5 text-left">
+              <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-white/15">
+                {profile.photo ? <img alt="" src={profile.photo} className="h-full w-full object-cover" /> : <i aria-hidden="true" className="fa-solid fa-user" />}
+              </span>
+              <div className="min-w-0">
+                <h2 className="truncate font-black">{profile.name || profile.account || t('year.profile')}</h2>
+                <span className="rounded bg-white/15 px-2 text-xs">{isPro ? 'Premium' : t('year.free')}</span>
               </div>
-            </div>
+            </button>
             <button onClick={onClose} className="text-sand/80 hover:text-white p-1 rounded transition-colors" title={`${t('legacy.Close')} Menu (Esc)`}>
               <i className="fa-solid fa-xmark text-lg"></i>
             </button>
           </div>
-          <div className="p-4 space-y-4 text-xs font-bold text-charcoal">            <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">              <label className="block text-[9px] font-black uppercase tracking-widest text-stone-400 mb-2">{t('legacy.App display language')}</label>              <select value={displayLanguage} onChange={e => onLanguageChange?.(e.target.value)} className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs font-bold text-charcoal">                <option value="en">{t('legacy.English (Default)')}</option><option value="mr">मराठी</option><option value="hi">हिन्दी</option>              </select>            </div>
+          <div className="p-4 space-y-4 text-xs font-bold text-charcoal"><label className="flex items-center gap-2 rounded-lg border bg-white px-3 text-forest">
+              <i aria-hidden="true" className="fa-solid fa-language" />
+              <select aria-label={t('legacy.App display language')} value={displayLanguage} onChange={e => onLanguageChange(e.target.value)} className="min-w-0 flex-1 bg-transparent py-2">
+                <option value="en">English</option><option value="mr">मराठी</option><option value="hi">हिन्दी</option>
+              </select></label>
+              <button onClick={onShelfCheck} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-barcode" />{t('shelf.title')}</button>
+              <button onClick={onReadingYear} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-chart-column" />{t('year.title')}</button>
             <div>
               <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1 px-1">{t('legacy.Reader Directory')}</p>
               <button onClick={onOpenPersonManage} className="w-full text-left p-2 rounded-lg hover:bg-stone-100 flex items-center space-x-2">
@@ -44,16 +51,25 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
                 <i className="fa-solid fa-list-check text-ochre w-5"></i> <span>{t('legacy.Add Status')}</span>
               </button>
             </div>
+            <button type="button" onClick={onPremium} className="flex w-full items-center gap-3 rounded-xl bg-gradient-to-r from-forest to-[#0A685F] p-3 text-left text-sm font-black text-white">
+              <i aria-hidden="true" className="fa-solid fa-crown text-amber-200" />
+              <span className="flex-1">{t('premium.title')}</span>
+              <i aria-hidden="true" className="fa-solid fa-chevron-right text-xs" />
+            </button>
             <div>
-              <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1 px-1">{t('legacy.Local Backup')}</p>
-              <button onClick={onAccount} className="w-full text-left p-2 rounded-lg hover:bg-stone-100 text-forest flex items-center space-x-2">
-                <i className="fa-brands fa-google w-5"></i> <span>{t('legacy.Google Account')}</span>
+              <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1 px-1">{t('legacy.Local & Cloud Backup')}</p>
+              <button type="button" onClick={onCloudBackup} className="flex min-h-11 w-full items-center gap-2 rounded-lg p-2 text-left text-forest hover:bg-stone-100">
+                <i aria-hidden="true" className="fa-solid fa-cloud-arrow-up w-5" />
+                <span className="flex-1">{t('premium.cloud')}</span>
+                {!isPro && <span className="rounded bg-forest px-1.5 py-0.5 text-[10px] text-white">PRO</span>}
               </button>
+              <div className="flex items-center gap-3 px-2 py-2 text-forest"><span>{t('meta.export')}</span>{['csv','json'].map(format =>
+                <button key={format} onClick={() => onCatalog(format)} className="rounded border px-2 py-1 uppercase">{format}</button>)}</div>
               <button onClick={onExportBackup} className="w-full text-left p-2 rounded-lg hover:bg-stone-100 text-forest flex items-center space-x-2">
-                <i className="fa-solid fa-file-csv w-5"></i> <span>{t('legacy.Export Full Data (CSV)')}</span>
+                <i className="fa-solid fa-file-csv w-5"></i> <span>{t('year.export')}</span>
               </button>
               <button onClick={onRestoreClick} className="w-full text-left p-2 rounded-lg hover:bg-stone-100 text-rose-700 flex items-center space-x-2">
-                <i className="fa-solid fa-cloud-arrow-up w-5"></i> <span>{t('legacy.Restore Full Backup (CSV)')}</span>
+                <i className="fa-solid fa-cloud-arrow-up w-5"></i> <span>{t('year.import')}</span>
               </button>
             </div>
           </div>
@@ -62,16 +78,16 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
           <div className="mb-2"><SupportDeveloper compact /></div>          <img src="/horizontal-logo.png" alt={t('legacy.B-wise Library')} className="w-36 max-w-full h-auto max-h-10 object-contain mb-2" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
           <p className="text-[8px] font-black text-white/75 tracking-widest mb-1.5 uppercase">DEVELOPED BY - BHARAT RASVE © 2026</p>
           <div className="flex items-center space-x-2">
-            <button onClick={onCallDeveloper} className="w-6 h-6 rounded-full bg-white text-forest hover:bg-ochre flex items-center justify-center text-[10px] active:scale-95 transition-colors shadow-xs" title={t('legacy.Call Developer')}>
+            <button onClick={onCallDeveloper} className="w-8 h-8 flex items-center justify-center text-base text-sand hover:text-white active:scale-95 transition-colors" title={t('legacy.Call Developer')}>
               <i className="fa-solid fa-phone"></i>
             </button>
-            <button onClick={() => window.open('https://wa.me/917218838122', '_blank')} className="w-6 h-6 rounded-full bg-forest text-alabaster hover:bg-ochre flex items-center justify-center text-[11px] active:scale-95 transition-colors shadow-xs" title={t('legacy.WhatsApp Developer')}>
+            <button onClick={() => window.open('https://wa.me/917218838122', '_blank')} className="w-8 h-8 flex items-center justify-center text-base text-sand hover:text-white active:scale-95 transition-colors" title={t('legacy.WhatsApp Developer')}>
               <i className="fa-brands fa-whatsapp"></i>
             </button>
-            <a href="https://www.linkedin.com/in/bharatrasve" target="_blank" rel="noreferrer" className="w-6 h-6 rounded-full bg-forest text-alabaster hover:bg-ochre flex items-center justify-center text-[10px] active:scale-95 transition-colors shadow-xs" title={t('legacy.LinkedIn')}>
+            <a href="https://www.linkedin.com/in/bharatrasve" target="_blank" rel="noreferrer" className="w-8 h-8 flex items-center justify-center text-base text-sand hover:text-white active:scale-95 transition-colors" title={t('legacy.LinkedIn')}>
               <i className="fa-brands fa-linkedin-in"></i>
             </a>
-            <a href="https://github.com/bharombhar" target="_blank" rel="noreferrer" className="w-6 h-6 rounded-full bg-forest text-alabaster hover:bg-ochre flex items-center justify-center text-[10px] active:scale-95 transition-colors shadow-xs" title={t('legacy.GitHub')}>
+            <a href="https://github.com/bharombhar" target="_blank" rel="noreferrer" className="w-8 h-8 flex items-center justify-center text-base text-sand hover:text-white active:scale-95 transition-colors" title={t('legacy.GitHub')}>
               <i className="fa-brands fa-github"></i>
             </a>
           </div>

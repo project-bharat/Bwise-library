@@ -1,10 +1,15 @@
+import { displayValue } from '../i18n';
 import React from 'react';
+import { formatLocaleNumber } from '../i18n';
 import { useTranslation } from '../i18n/useTranslation';
 import BrandingFooter from './BrandingFooter';
 import { formatDisplayDate, calculateDaysSince, getStatusBadgeStyle } from '../utils';
 
 export default function IndividualPersonPage({ person, allBooks, onBack, onOpenBookJourney, onEditBook, onSendReminder, onDirectDial, onExportPdf, onCallDeveloper }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const formatCount = value => formatLocaleNumber(value, {
+    numberingSystem: language === 'en' ? 'latn' : 'deva',
+  }, language);
   const records = person.records || [];
   const holdingRecords = records.filter(r => String(r.personStatus || '').toUpperCase() === 'HOLDING');
   const holdingWorth = holdingRecords.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
@@ -106,13 +111,13 @@ export default function IndividualPersonPage({ person, allBooks, onBack, onOpenB
         <div className="w-1/2 bg-white/10 p-1.5 rounded-lg border border-white/15 grid grid-cols-2 divide-x divide-white/20 text-center flex-none">
           <div className="px-1 flex flex-col justify-center">
             <p className="text-[7.5px] uppercase font-black text-sand leading-none">{t('legacy.Holding')}</p>
-            <p className="text-[11px] font-black text-amber-300 mt-1 leading-none">{holdingRecords.length} <span className="text-[8px] font-bold text-sand">(₹{holdingWorth})</span></p>
+            <p className="text-[11px] font-black text-amber-300 mt-1 leading-none">{formatCount(holdingRecords.length)} <span className="text-[8px] font-bold text-sand">(₹{formatCount(holdingWorth)})</span></p>
             <p className="text-[7.5px] text-stone-300 mt-1 leading-none truncate">{oldestDaysText}</p>
           </div>
           <div className="px-1 flex flex-col justify-center">
             <p className="text-[7.5px] uppercase font-black text-sand leading-none">{t('legacy.History')}</p>
-            <p className="text-[11px] font-black text-white mt-1 leading-none">{records.length} <span className="text-[8px] font-bold text-sand">{t('legacy.Books')}</span></p>
-            <p className="text-[7.5px] text-sand/90 mt-1 leading-none truncate">₹{totalWorth}</p>
+            <p className="text-[11px] font-black text-white mt-1 leading-none">{t(records.length === 1 ? 'counts.book' : 'counts.books', { count: formatCount(records.length) })}</p>
+            <p className="text-[7.5px] text-sand/90 mt-1 leading-none truncate">₹{formatCount(totalWorth)}</p>
           </div>
         </div>
       </div>
@@ -173,12 +178,12 @@ export default function IndividualPersonPage({ person, allBooks, onBack, onOpenB
                       <td className="px-2 py-2">
                         <p className="font-extrabold text-[11px] text-charcoal truncate" title={r.title}>{r.title}</p>
                         <p className="text-[9.5px] text-stone-500 font-semibold truncate mt-0.5">
-                          {r.author || 'Unknown'} • <span className="text-forest font-bold">₹{r.amount || 0}</span>
+                          {r.author || t('legacy.Unknown')} • <span className="text-forest font-bold">₹{r.amount || 0}</span>
                         </p>
                       </td>
                       <td className="px-1.5 py-2 text-center">
                         <span className={`text-[8.5px] uppercase tracking-wide leading-tight ${getStatusBadgeStyle(r.personStatus || (isHolding ? 'Holding' : 'Returned'))}`}>
-                          {r.personStatus || (isHolding ? 'Holding' : 'Returned')}
+                          {displayValue(r.personStatus || (isHolding ? 'Holding' : 'Returned'))}
                         </span>
                       </td>
                       <td className="px-1.5 py-2 text-[9.5px]">
@@ -187,7 +192,7 @@ export default function IndividualPersonPage({ person, allBooks, onBack, onOpenB
                       <td className="px-2 py-2 text-right no-print" onClick={(e) => e.stopPropagation()}>
                         {isHolding ? (
                           <button
-                            onClick={() => onSendReminder({ id: r.bookId, title: r.title, author: r.author, category: r.category }, false)}
+                            onClick={() => onSendReminder({ ...r, id: r.bookId }, false)}
                             className="w-6 h-6 rounded bg-[#25D366] text-white inline-flex items-center justify-center text-xs active:scale-90 shadow-xs"
                             title={t('legacy.Send WhatsApp Reminder')}
                           >
