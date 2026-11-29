@@ -1,5 +1,7 @@
 import { categoryLabel } from '../../genres';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { lookupEdition } from '../../bookMetadata';
+import { isbn13 } from '../../isbn';
 import { useTranslation } from '../../i18n/useTranslation';
 import { libraryApi } from '../../native/libraryApi';
 
@@ -9,7 +11,31 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
   const [title, setTitle] = useState(initial.title || '');
   const [author, setAuthor] = useState(initial.author || '');
   const [category, setCategory] = useState(initial.category || (config.categories && config.categories[0]) || 'Literature');
-  const [language, setLanguage] = useState(initial.language || 'English');
+  const [language, setLanguage] = useState(initial.language || '');
+  const [isbn, setIsbn] = useState(initial.isbn || '');
+  const [lookupStatus, setLookupStatus] = useState('');
+  const [edition, setEdition] = useState(initial);
+  const lookupId = useRef(0);
+  useEffect(() => () => { lookupId.current++; }, []);
+
+  async function findEdition() {
+    const id = ++lookupId.current;
+    setLookupStatus('loading');
+    try {
+      const result = await lookupEdition(isbn);
+      if (id !== lookupId.current) return;
+      setLookupStatus(result ? 'found' : 'missing');
+      if (!result) return;
+      setEdition(result);
+      setTitle(value => value.trim() || result.title);
+      setAuthor(value => value.trim() || result.author);
+      if (result.category && config.categories?.includes(result.category)) setCategory(result.category);
+      if (result.language) setLanguage(value => value || result.language);
+      if (result.amount != null) setAmount(value => value === '' ? result.amount : value);
+    } catch {
+      if (id === lookupId.current) setLookupStatus('offline');
+    }
+  }
 
   // Cleanly normalize initial status so "not in possession" never triggers possession inputs
   const rawInitStatus = String(initial.status || '').toLowerCase().trim();
@@ -31,13 +57,19 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!title.trim()) return alert(t('legacy.Book title is required'));
+    if (isbn.trim() && !isbn13(isbn)) return alert(t('shelf.invalid'));
     setIsSubmitting(true);
     const payload = {
       id: isNew ? '' : initial.id,
+      isbn: isbn13(isbn),
+      coverData: edition.coverData,
+      coverSource: edition.coverSource,
+      pageCount: edition.pageCount,
+      tags: edition.tags,
       title: title.trim(),
       author: author.trim() || 'Unknown',
       category,
-      language,
+      language: language || 'English',
       amount: parseFloat(amount) || 0,
       status: status,
       initialStatus: initialStatus,
@@ -61,11 +93,21 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
       <div className="bg-white w-full max-w-sm rounded-xl p-4 shadow-2xl border border-sand/40 max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center border-b pb-2 mb-3">
           <h2 className="text-xs font-black uppercase text-forest tracking-wide">
-            {isNew ? t('legacy.Add Bookstore Wishlist') : t('legacy.Edit Wishlist Item')}
+            {isNew ? t('reports.add') : t('legacy.Edit Wishlist Item')}
           </h2>
           <button onClick={onClose} className="text-stone-400 hover:text-stone-700 p-1"><i className="fa-solid fa-xmark"></i></button>
         </div>
         <form onSubmit={handleSubmit} className="space-y-2.5 text-xs">
+          <div className="flex items-end gap-2">
+            <label className="min-w-0 flex-1 font-bold">ISBN<input value={isbn} onChange={event => {
+              lookupId.current++;
+              setIsbn(event.target.value);
+              setEdition({});
+              setLookupStatus('');
+            }} className="mt-1 block w-full rounded border p-2" /></label>
+            <button type="button" disabled={!isbn13(isbn) || lookupStatus === 'loading'} className="rounded bg-teal-100 px-3 py-2 font-bold text-forest disabled:opacity-50" onClick={findEdition}>{t('meta.lookup')}</button>
+          </div>
+          {lookupStatus && <p role="status">{t('meta.' + lookupStatus)}</p>}
           <div>
             <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Book Title')} *</label>
             <input type="text" required autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={t('legacy.Book title example')} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 font-bold text-xs" />
@@ -84,14 +126,14 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
             <div>
               <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Language')}</label>
               <select value={language} onChange={e => setLanguage(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1.5 text-xs">
-                <option value="English">{t('legacy.English')}</option><option value="Marathi">{t('legacy.Marathi')}</option><option value="Hindi">{t('legacy.Hindi')}</option><option value="Sanskrit">{t('values.Sanskrit')}</option><option value="Other">{t('values.Other')}</option>
+                <option value="">—</option><option value="English">{t('legacy.English')}</option><option value="Marathi">{t('legacy.Marathi')}</option><option value="Hindi">{t('legacy.Hindi')}</option><option value="Sanskrit">{t('values.Sanskrit')}</option><option value="Other">{t('values.Other')}</option>
               </select>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Amount (₹)')}</label>
-              <input type="number" placeholder="250" value={amount} onChange={e => setAmount(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 text-xs font-bold" />
+              <input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 text-xs font-bold" />
             </div>
             <div>
               <label className="text-[9px] font-black uppercase text-stone-500">{t('values.Acquisition status')}</label>

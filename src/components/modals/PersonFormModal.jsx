@@ -49,7 +49,7 @@ export default function PersonFormModal({ isNew, initial, onClose, onSuccess }) 
     setSaving(true);
     const p = { isNew, oldName: initial.name || '', name: name.trim(), phone, address, email };
     libraryApi.updatePerson(p)
-      .then(onSuccess)
+      .then(payload => onSuccess(payload, p.name))
       .catch((error) => {
         setSaving(false);
         alert(t('values.Could not save: {{error}}', { error: error.message }));

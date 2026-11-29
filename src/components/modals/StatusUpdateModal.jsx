@@ -8,12 +8,16 @@ import { libraryApi } from '../../native/libraryApi';
 // DIALOG 2: EDIT STATUS & CUSTODY ONLY (Metadata Locked Read-Only)
 export default function StatusUpdateModal({ book, people, config, onAddReader, onClose, onSuccess }) {
   const { t } = useTranslation();
+  const borrowed = /^borrowed from (friend|library)$/i.test(book.initialStatus || '');
+  const friendLoan = /^borrowed from friend$/i.test(book.initialStatus || '');
+  const [lender, setLender] = useState(book.lender || '');
   const isLentInitially = String(book.location || '') === 'To Person' || Boolean(book.person && book.person.trim() !== '');
   const [location, setLocation] = useState(isLentInitially ? 'To Person' : (book.location || 'At Home'));
   const [person, setPerson] = useState(book.person || '');
   const [readingStatus, setReadingStatus] = useState(book.readingStatus || 'UNREAD');
 
   const computeCustody = () => {
+    if (borrowed && book.currentStatus === 'RETURNED') return 'RETURNED';
     if (location === 'To Person') {
       return book.currentStatus === 'GIFTED OUT' ? 'GIFTED OUT' : 'LENT';
     }
@@ -58,7 +62,8 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (location === 'To Person' && !person && personStatus === 'Holding') {
+    const returning = borrowed && currentStatus === 'RETURNED';
+    if (!returning && location === 'To Person' && !person && personStatus === 'Holding') {
       return alert(t('legacy.Please select a borrower.'));
     }
 
@@ -67,10 +72,12 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
       ...book,
       readingStatus,
       currentStatus,
-      personStatus,
-      location,
-      person: (location === 'To Person' && personStatus !== 'Returned') ? person : '',
-      prevPerson: book.person || person,
+      lender,
+      personStatus: returning ? 'Returned' : personStatus,
+      location: returning ? '' : location,
+      person: (!returning && location === 'To Person' && personStatus !== 'Returned') ? person : '',
+      prevPerson: book.person || person || book.prevPerson || '',
+      lenderReturnedAt: returning ? (book.lenderReturnedAt || eventDate) : '',
       eventDate,
       promiseReturnDate: (currentStatus === 'LENT' && personStatus === 'Holding') ? promiseReturnDate : ''
     };
@@ -94,7 +101,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2.5">
-      <div className="bg-white w-full max-w-sm rounded-xl p-3.5 shadow-2xl border border-sand/40 overflow-hidden">
+      <div className="bg-white w-full max-w-sm rounded-xl p-3.5 shadow-2xl border border-sand/40 max-h-[90dvh] overflow-y-auto">
         <div className="flex justify-between items-center border-b border-sand/40 pb-1.5 mb-2">
           <h2 className="text-xs font-black uppercase text-forest tracking-wide">{t('legacy.Update Status & Journey')}</h2>
           <button onClick={onClose} className="text-stone-400 hover:text-stone-700 p-1" title={`${t('legacy.Close')} (Esc)`}><i className="fa-solid fa-xmark text-sm"></i></button>
@@ -133,7 +140,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
                 {isToPerson ? (
                   <>
                     <option value="LENT">{t('legacy.LENT (Out)')}</option>
-                    <option value="GIFTED OUT">{t('legacy.GIFTED OUT')}</option>
+                    {!borrowed && <option value="GIFTED OUT">{t('legacy.GIFTED OUT')}</option>}
                   </>
                 ) : (
                   <>
@@ -141,12 +148,19 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
                     <option value="COLLECTED">{t('legacy.COLLECTED (In Library)')}</option>
                     <option value="LOST">{t('legacy.LOST')}</option>
                     <option value="DAMAGED">{t('legacy.DAMAGED')}</option>
+                    {borrowed && <option value="RETURNED">{displayValue('Returned')}</option>}
                   </>
                 )}
               </select>
             </div>
           </div>
 
+          {friendLoan && <label className="block font-bold">{t('custody.lender')}
+            <select required value={lender} onChange={event => setLender(event.target.value)} className="block w-full rounded border p-2">
+              <option value="">{t('values.Select reader')}</option>
+              {[...new Set([lender, ...(people || []).map(reader => reader.name)].filter(Boolean))].map(name => <option key={name}>{name}</option>)}
+            </select>
+          </label>}
           {/* LOCATION & BORROWER */}
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -154,6 +168,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
               <select
                 value={location}
                 onChange={e => handleLocationChange(e.target.value)}
+                disabled={currentStatus === 'RETURNED'}
                 className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 font-bold text-xs text-forest"
               >
                 {availableLocations.map(item => (
@@ -166,7 +181,8 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
             <div>
               <div className="flex items-center justify-between gap-1"><label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Borrower Person')}</label><button type="button" onClick={onAddReader} className="text-[8px] font-black text-forest bg-sand/40 rounded px-1.5 py-0.5 whitespace-nowrap"><i className="fa-solid fa-plus mr-1"></i>{t('legacy.Add Reader')}</button></div>
               <select
-                value={person || book.person || ''}
+                value={person}
+                disabled={currentStatus === 'RETURNED'}
                 onChange={e => {
                   setPerson(e.target.value);
                   if (e.target.value) {
@@ -178,7 +194,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
                 className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 font-bold text-xs text-forest"
               >
                 <option value="">{t('values.Select reader')}</option>
-                {(people || []).map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+                {(people || []).filter(reader => !borrowed || reader.name !== lender).map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
               </select>
             </div>
           </div>
@@ -194,7 +210,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
               >
                 <option value="Holding">{t('legacy.Holding')}</option>
                 <option value="Returned">{t('legacy.Returned (Return to Shelf)')}</option>
-                <option value="Gifted">{t('legacy.Gifted')}</option>
+                {!borrowed && <option value="Gifted">{t('legacy.Gifted')}</option>}
                 <option value="Lost">{t('legacy.Lost')}</option>
               </select>
             </div>
@@ -217,7 +233,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
           <div className="pt-2 flex items-center space-x-2">
             <button type="button" onClick={onClose} className="w-1/3 py-2 bg-stone-100 text-stone-700 font-bold rounded text-xs uppercase active:scale-95">{t('legacy.Cancel')}</button>
             <button type="submit" disabled={isSubmitting} className="w-2/3 py-2 bg-forest text-alabaster font-black rounded text-xs uppercase tracking-wider active:scale-95 shadow">
-              {isSubmitting ? t('legacy.Saving...') : t('legacy.Update Status')}
+              {isSubmitting ? t('legacy.Saving...') : t('meta.save')}
             </button>
           </div>
         </form>

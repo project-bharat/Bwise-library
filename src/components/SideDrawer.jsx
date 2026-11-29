@@ -1,8 +1,9 @@
 import React from 'react';
 import SupportDeveloper from './SupportDeveloper';
+import premiumTag from '../../resources/brand/Bwise_Brand_Assets/premium/tag/png_h48/premium_tag_h48.png';
 import { useTranslation } from '../i18n/useTranslation';
 
-export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddPerson, onAddCategory, onAddLocation, onAddStatus, profile, onShelfCheck, onReadingYear, onPremium, onCloudBackup, isPro, onCatalog, onExportBackup, onRestoreClick, onAccount, onCallDeveloper, displayLanguage = 'en', onLanguageChange }) {
+export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddPerson, onAddCategory, onAddLocation, onAddStatus, profile, onShelfCheck, onReadingYear, onPremium, onCloudBackup, isPro, onReports, onExportBackup, onRestoreClick, onAccount, onCallDeveloper, displayLanguage = 'en', onLanguageChange }) {
   const { t } = useTranslation();
   return (
     <div className={`fixed inset-0 z-50 transition-all duration-300 ${isOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
@@ -19,7 +20,8 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
               </span>
               <div className="min-w-0">
                 <h2 className="truncate font-black">{profile.name || profile.account || t('year.profile')}</h2>
-                <span className="rounded bg-white/15 px-2 text-xs">{isPro ? 'Premium' : t('year.free')}</span>
+                {isPro ? <img src={premiumTag} alt={t('premium.title')} className="mt-1 h-5 w-auto object-contain" />
+                  : <span className="rounded bg-white/15 px-2 text-xs">{t('year.free')}</span>}
               </div>
             </button>
             <button onClick={onClose} className="text-sand/80 hover:text-white p-1 rounded transition-colors" title={`${t('legacy.Close')} Menu (Esc)`}>
@@ -33,6 +35,7 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
               </select></label>
               <button onClick={onShelfCheck} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-barcode" />{t('shelf.title')}</button>
               <button onClick={onReadingYear} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-chart-column" />{t('year.title')}</button>
+              <button onClick={onReports} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-file-lines" />{t('reports.title')}</button>
             <div>
               <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1 px-1">{t('legacy.Reader Directory')}</p>
               <button onClick={onOpenPersonManage} className="w-full text-left p-2 rounded-lg hover:bg-stone-100 flex items-center space-x-2">
@@ -57,16 +60,14 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
               <i aria-hidden="true" className="fa-solid fa-chevron-right text-xs" />
             </button>
             <div>
-              <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1 px-1">{t('legacy.Local & Cloud Backup')}</p>
+              <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1 px-1">{t('reports.backup')}</p>
               <button type="button" onClick={onCloudBackup} className="flex min-h-11 w-full items-center gap-2 rounded-lg p-2 text-left text-forest hover:bg-stone-100">
                 <i aria-hidden="true" className="fa-solid fa-cloud-arrow-up w-5" />
                 <span className="flex-1">{t('premium.cloud')}</span>
                 {!isPro && <span className="rounded bg-forest px-1.5 py-0.5 text-[10px] text-white">PRO</span>}
               </button>
-              <div className="flex items-center gap-3 px-2 py-2 text-forest"><span>{t('meta.export')}</span>{['csv','json'].map(format =>
-                <button key={format} onClick={() => onCatalog(format)} className="rounded border px-2 py-1 uppercase">{format}</button>)}</div>
               <button onClick={onExportBackup} className="w-full text-left p-2 rounded-lg hover:bg-stone-100 text-forest flex items-center space-x-2">
-                <i className="fa-solid fa-file-csv w-5"></i> <span>{t('year.export')}</span>
+                <i className="fa-solid fa-file-arrow-down w-5"></i> <span>{t('year.export')}</span>
               </button>
               <button onClick={onRestoreClick} className="w-full text-left p-2 rounded-lg hover:bg-stone-100 text-rose-700 flex items-center space-x-2">
                 <i className="fa-solid fa-cloud-arrow-up w-5"></i> <span>{t('year.import')}</span>

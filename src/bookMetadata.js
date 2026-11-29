@@ -2,9 +2,9 @@ import { editionFields } from './editionFields';
 import { compactCover } from './coverImage';
 import { isbn13 } from './isbn';
 
-const cacheName = 'bwise-editions-v1';
+const cacheName = 'bwise-editions-v2';
 const path = (isbn, kind) => new URL('/edition-cache/' + isbn + '/' + kind, location.origin).href;
-const opening = () => globalThis.caches?.open(cacheName).catch(() => null);
+const opening = (name = cacheName) => globalThis.caches?.open(name).catch(() => null);
 const pending = new Map();
 
 async function request(url, type = 'json') {
@@ -19,6 +19,58 @@ async function request(url, type = 'json') {
   }
 }
 
+function volumeDetails(item) {
+  const volume = item.volumeInfo;
+  return {
+    ...editionFields(volume.language, volume.categories, item.saleInfo?.listPrice, volume.pageCount),
+    isbn: volume.industryIdentifiers?.map(id => isbn13(id.identifier)).find(Boolean) || '',
+    title: volume.title,
+    author: (volume.authors || []).join(', ')
+  };
+}
+
+async function addCover(info, image, source = 'isbn') {
+  const url = image?.replace(/^http:/, 'https:');
+  if (!url?.startsWith('https://')) return;
+  try {
+    const blob = await request(url, 'blob');
+    if (/^image\/(jpeg|png|webp)$/.test(blob.type) && blob.size < 2000000) {
+      info.coverData = await compactCover(blob);
+      info.coverSource = source;
+      return blob;
+    }
+  } catch { /* Metadata is still usable when the image is unavailable. */ }
+}
+
+export async function searchBookMetadata(query) {
+  const code = isbn13(query);
+  if (code) {
+    const result = await lookupEdition(code);
+    return result ? [{ ...result, isbn: code }] : [];
+  }
+  const term = query.trim();
+  const params = new URLSearchParams({ q: term, maxResults: '8', printType: 'books' });
+  let volumes;
+  try {
+    const data = await request('https://www.googleapis.com/books/v1/volumes?' + params);
+    volumes = (data.items || []).filter(item => item.volumeInfo?.title);
+  } catch { /* Open Library provides a second catalog when Google Books is unavailable. */ }
+  if (volumes?.length) {
+    return Promise.all(volumes.map(async item => {
+      const info = { ...volumeDetails(item), lookupId: item.id };
+      await addCover(info, item.volumeInfo.imageLinks?.thumbnail, 'online');
+      return info;
+    }));
+  }
+  const fallbackParams = new URLSearchParams({ q: term, limit: '8', fields: 'key,title,author_name,cover_i' });
+  const result = await request('https://openlibrary.org/search.json?' + fallbackParams);
+  return Promise.all((result.docs || []).filter(book => book.title).map(async book => {
+    const info = { lookupId: book.key, title: book.title, author: (book.author_name || []).join(', ') };
+    if (book.cover_i) await addCover(info, 'https://covers.openlibrary.org/b/id/' + book.cover_i + '-M.jpg', 'online');
+    return info;
+  }));
+}
+
 async function findEdition(isbn) {
   const cache = await opening();
   const cached = await cache?.match(path(isbn, 'info'));
@@ -30,7 +82,15 @@ async function findEdition(isbn) {
     }
     return info;
   }
-  if (!navigator.onLine) throw new Error('lookupUnavailable');
+  if (!navigator.onLine) {
+    const oldCache = await opening('bwise-editions-v1');
+    const oldInfo = await oldCache?.match(path(isbn, 'info'));
+    if (oldInfo) {
+      const info = await oldInfo.json();
+      return info.coverData ? { ...info, coverSource: 'isbn' } : info;
+    }
+    throw new Error('lookupUnavailable');
+  }
   let info, image;
   let primaryUnavailable = false;
   try {
@@ -39,28 +99,34 @@ async function findEdition(isbn) {
       book?.title && book.industryIdentifiers?.some(id => isbn13(id.identifier) === isbn));
     const volume = item?.volumeInfo;
     if (volume) {
-      info = { ...editionFields(volume.language, volume.categories, item.saleInfo?.listPrice), title: volume.title, author: (volume.authors || []).join(', ') };
+      info = volumeDetails(item);
       image = volume.imageLinks?.thumbnail?.replace(/^http:/, 'https:');
     }
   } catch { primaryUnavailable = true; }
-  if (!info) {
-    const data = await request('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:' + isbn);
-    const edition = data['ISBN:' + isbn];
-    if (!edition?.title) {
-      if (primaryUnavailable) throw new Error('lookupUnavailable');
-      return null;
-    }
-    info = { ...editionFields(edition.languages?.[0]?.key, edition.subjects), title: edition.title, author: (edition.authors || []).map(author => author.name).join(', ') };
-    image = edition.cover?.medium;
-  }
-  if (image?.startsWith('https://')) {
+  if (!info || !info.author) {
     try {
-      const blob = await request(image, 'blob');
-      if (/^image\/(jpeg|png|webp)$/.test(blob.type) && blob.size < 2000000) {
-        info.coverData = await compactCover(blob);
-        await cache?.put(path(isbn, 'cover'), new Response(blob));
+      const data = await request('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:' + isbn);
+      const edition = data['ISBN:' + isbn];
+      if (edition?.title) {
+        const author = (edition.authors || []).map(entry => entry.name).filter(Boolean).join(', ');
+        if (info) {
+          info.author = author;
+        } else {
+          info = { ...editionFields(edition.languages?.[0]?.key, edition.subjects, null, edition.number_of_pages), title: edition.title, author };
+        }
+        image ||= edition.cover?.medium;
       }
-    } catch { /* A missing cover does not prevent saving the edition. */ }
+    } catch (error) {
+      if (!info) throw error;
+    }
+  }
+  if (!info) {
+    if (primaryUnavailable) throw new Error('lookupUnavailable');
+    return null;
+  }
+  const blob = await addCover(info, image);
+  if (blob) {
+    try { await cache?.put(path(isbn, 'cover'), new Response(blob)); } catch { /* Storage may be full. */ }
   }
   try { await cache?.put(path(isbn, 'info'), new Response(JSON.stringify(info))); } catch { /* Storage may be full. */ }
   return info;
@@ -77,6 +143,7 @@ export async function cachedCover(input) {
   const isbn = isbn13(input);
   if (!isbn) return null;
   const cache = await opening();
-  const response = await cache?.match(path(isbn, 'cover'));
+  const oldCache = await opening('bwise-editions-v1');
+  const response = await cache?.match(path(isbn, 'cover')) || await oldCache?.match(path(isbn, 'cover'));
   return response && URL.createObjectURL(await response.blob());
 }

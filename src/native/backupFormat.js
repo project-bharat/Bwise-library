@@ -58,7 +58,13 @@ export function validateBackupPayload(payload) {
 }
 
 export function parseFullBackup(text) {
-  const rows = parseCsv(String(text || ''));
+  const source = String(text || '').replace(/^\uFEFF/, '').trimStart();
+  if (source.startsWith('{')) {
+    const backup = JSON.parse(source);
+    if (backup.format !== 'BWISE_FULL_BACKUP_V1') throw new Error('This JSON file is not a B-wise full backup.');
+    return validateBackupPayload(backup.payload);
+  }
+  const rows = parseCsv(source);
   if (rows[0]?.[0] !== 'BWISE_FULL_BACKUP_V1' || rows[1]?.[0] !== 'payload_json') {
     throw new Error('This CSV is not a B-wise full backup. Import a backup exported by this app.');
   }

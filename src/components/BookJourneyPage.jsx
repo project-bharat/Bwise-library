@@ -1,7 +1,8 @@
 import { displayValue } from '../i18n';
 import { categoryLabel } from '../genres';
 import EditionCover from './EditionCover';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import CoverPreview from './CoverPreview';
 import { lookupEdition } from '../bookMetadata';
 import { isbn13 } from '../isbn';
 import { mutateLocal } from '../native/localDb';
@@ -10,8 +11,9 @@ import BrandingFooter from './BrandingFooter';
 import { displayStatus, formatDisplayDate, getStatusBadgeStyle } from '../utils';
 
 // STREAMLINED BOOK PROFILE & "BOOK JOURNEY" TIMELINE
-export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails, onEditStatus, onNavigateToPerson, onExportPdf, onCallDeveloper, onCopyTitle, onOpenTag }) {
+export default function BookJourneyPage({ book, onUpdated, onEditDetails, onEditStatus, onNavigateToPerson, onExportPdf, onCallDeveloper, onCopyTitle, onOpenTag }) {
   const { t } = useTranslation();
+  const [preview, setPreview] = useState(false);
   useEffect(() => {
     if (book.coverData || !isbn13(book.isbn)) return;
     let active = true;
@@ -40,6 +42,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
     statusLabel: book.initialStatus || 'Purchased',
     location: initialAcqLoc,
     person: '',
+    lender: book.lender,
     isInitial: true,
     notes: `${t('legacy.Acquired via')} ${displayValue(book.initialStatus) || t('legacy.Purchased')}`
   };
@@ -48,8 +51,9 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
     journeyId: m.journeyId,
     changeDate: m.changeDate,
     statusLabel: m.newStatus || m.statusLabel || m.currentStatus || m.readingStatus || 'Status Updated',
-    location: m.location || 'At Home',
+    location: m.newStatus === 'RETURNED' ? '' : m.location || 'At Home',
     person: m.person,
+    lender: m.lender || book.lender,
     isInitial: false,
     notes: m.notes?.startsWith('Updated status to ') && m.newStatus
       ? [displayStatus(m.newStatus), displayValue(m.readingStatus), m.person, formatDisplayDate(m.promiseReturnDate || '')].filter(value => value && value !== '-').join(' · ')
@@ -70,10 +74,8 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
 
   return (
     <div id="book-journey-report" className="space-y-2.5 pb-4">
-      <div className="no-print py-0.5 px-1 flex items-center justify-between">
-        <button onClick={onBack} className="text-xs font-black uppercase tracking-wider text-forest flex items-center space-x-1.5 active:opacity-70 transition-opacity">
-          <i className="fa-solid fa-arrow-left text-sm"></i><span>{t('legacy.Back to Collections')}</span>
-        </button>
+      {preview && book.coverData && <CoverPreview src={book.coverData} title={book.title} onClose={() => setPreview(false)} />}
+      <div className="no-print py-0.5 px-1 flex items-center justify-end">
 
         <div className="flex items-center space-x-1.5">
           <button
@@ -82,7 +84,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
             title={t('legacy.Edit Book Details (Title, Author, Amount, Category)')}
           >
             <i className="fa-solid fa-pencil text-[9px]"></i>
-            <span>{t('legacy.Edit Details')}</span>
+            <span>{t('meta.edit')}</span>
           </button>
           <button
             onClick={onEditStatus}
@@ -90,7 +92,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
             title={t('legacy.Update Status, Custody & Lending')}
           >
             <i className="fa-solid fa-arrows-rotate text-[9px]"></i>
-            <span>{t('legacy.Update Status')}</span>
+            <span>{t('meta.status')}</span>
           </button>
           <button
             onClick={onExportPdf}
@@ -107,7 +109,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
         style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
       >
         <div className="flex items-start gap-3">
-          <button onClick={onEditDetails} title={t('meta.cover')} className="grid h-20 w-14 shrink-0 place-items-center overflow-hidden rounded bg-white/10">
+          <button type="button" disabled={!book.coverData} onClick={() => setPreview(true)} aria-label={t('meta.previewCover')} className="grid h-20 w-14 shrink-0 place-items-center overflow-hidden rounded bg-white/10">
             <EditionCover isbn={book.isbn} coverData={book.coverData} />
           </button>
           <div className="min-w-0 flex-1">
@@ -121,6 +123,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
                 {categoryLabel(book.category)}
               </button>
               <span className="text-[9px] font-medium text-sand/80">• {displayValue(book.language)}</span>
+              {book.pageCount > 0 && <span className="text-[9px] font-medium text-sand/80">• {book.pageCount} {t('meta.pages').toLocaleLowerCase()}</span>}
               <span className="text-[9px] font-bold text-sand/90">• ₹{book.amount || 0}</span>
             </div>
             <div className="flex items-center space-x-1.5 mt-1">
@@ -132,7 +135,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
                 <i className="fa-regular fa-copy text-xs"></i>
               </button>
 
-              <h1 className="text-base font-black leading-tight truncate">{book.title}</h1>
+              <h1 className="min-w-0 text-base font-black leading-tight"><button type="button" className="block max-w-full truncate text-left" onClick={onEditDetails}>{book.title}</button></h1>
             </div>
             <p className="text-[11px] text-sand/90 font-medium">
               {t('legacy.By')} <button
@@ -160,7 +163,7 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
         }`}>
           <div className="flex items-center space-x-1.5">
             <i className={`fa-solid ${isAvailable ? 'fa-circle-check text-emerald-400' : 'fa-handshake text-amber-400'}`}></i>
-            <span>{isAvailable ? t('values.Available for Reader') : `${displayStatus(book.currentStatus)} (${displayValue(book.location)})`}</span>
+            <span>{isAvailable ? t('values.Available for Reader') : [displayStatus(book.currentStatus), book.location && displayValue(book.location)].filter(Boolean).join(' · ')}</span>
           </div>
           {book.person && (
             <button
@@ -197,15 +200,18 @@ export default function BookJourneyPage({ book, onUpdated, onBack, onEditDetails
                       </span>
                     )}
                   </div>
-                  <span className={`text-[8px] font-black px-1.5 py-0.5 rounded border ${getStatusBadgeStyle(item.statusLabel)}`}>
-                    {displayStatus(item.statusLabel)}
-                  </span>
+                  {idx === timelineItems.length - 1
+                    ? <button type="button" onClick={onEditStatus} title={t('legacy.Update Status & Journey')} className={`min-h-8 rounded border px-2 text-[10px] font-black ${getStatusBadgeStyle(item.statusLabel)}`}>{displayStatus(item.statusLabel)}</button>
+                    : <span className={`rounded border px-1.5 py-0.5 text-[8px] font-black ${getStatusBadgeStyle(item.statusLabel)}`}>{displayStatus(item.statusLabel)}</span>}
                 </div>
 
                 <p className="text-[10px] font-bold text-charcoal mt-1">{item.notes}</p>
 
                 <div className="flex items-center justify-between flex-wrap gap-1 mt-1 pt-1 border-t border-sand/20 text-[9px] text-stone-600 font-medium">
-                  <span><i className="fa-solid fa-location-dot mr-1 text-ochre"></i>{item.location || 'At Home'}</span>
+                  {item.location && <span><i className="fa-solid fa-location-dot mr-1 text-ochre"></i>{displayValue(item.location)}</span>}
+                  {item.lender && <button type="button" className="font-bold underline" onClick={() => onNavigateToPerson(item.lender)}>
+                    {t(item.statusLabel === 'RETURNED' ? 'custody.returnedTo' : 'custody.borrowedFrom')} {item.lender}
+                  </button>}
 
                   {item.person && (
                     <div className="flex items-center space-x-2">

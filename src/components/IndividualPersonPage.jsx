@@ -5,7 +5,7 @@ import { useTranslation } from '../i18n/useTranslation';
 import BrandingFooter from './BrandingFooter';
 import { formatDisplayDate, calculateDaysSince, getStatusBadgeStyle } from '../utils';
 
-export default function IndividualPersonPage({ person, allBooks, onBack, onOpenBookJourney, onEditBook, onSendReminder, onDirectDial, onExportPdf, onCallDeveloper }) {
+export default function IndividualPersonPage({ person, allBooks, onBack, onEditPerson, onOpenBookJourney, onEditBook, onSendReminder, onDirectDial, onExportPdf, onCallDeveloper }) {
   const { t, language } = useTranslation();
   const formatCount = value => formatLocaleNumber(value, {
     numberingSystem: language === 'en' ? 'latn' : 'deva',
@@ -63,13 +63,13 @@ export default function IndividualPersonPage({ person, allBooks, onBack, onOpenB
         </button>
 
         <div className="flex items-center space-x-2">
-          <button
+          {holdingRecords.length > 0 && <button
             onClick={() => onSendReminder(null, true)}
             className="w-7 h-7 rounded-full bg-[#25D366] text-white flex items-center justify-center text-xs active:scale-90 shadow-sm"
             title={t('legacy.WhatsApp Reminder (All Holding Books)')}
           >
             <i className="fa-brands fa-whatsapp text-sm"></i>
-          </button>
+          </button>}
 
           {person.phone && (
             <button
@@ -96,7 +96,7 @@ export default function IndividualPersonPage({ person, allBooks, onBack, onOpenB
         <div className="w-1/2 pr-1 flex flex-col justify-center space-y-1">
           <div className="flex items-center min-w-0 space-x-1.5">
             <i className="fa-solid fa-user text-[10px] text-sand/90 w-3 text-center flex-none" aria-hidden="true"></i>
-            <h1 className="text-sm font-black leading-tight truncate">{person.name}</h1>
+            <h1 className="min-w-0 text-sm font-black leading-tight"><button type="button" className="block max-w-full truncate text-left" onClick={() => onEditPerson(person)} title={t('legacy.Edit reader profile')}>{person.name}</button></h1>
           </div>
           <div className="flex items-center min-w-0 space-x-1.5">
             <i className="fa-solid fa-phone text-[9px] text-sand/90 w-3 text-center flex-none" aria-hidden="true"></i>
@@ -147,7 +147,7 @@ export default function IndividualPersonPage({ person, allBooks, onBack, onOpenB
                   const isHolding = String(r.personStatus || '').toUpperCase() === 'HOLDING';
                   return (
                     <tr
-                      key={r.recordId || r.bookId}
+                      key={r.recordId || r.id || r.bookId}
                       className="hover:bg-sand/15 transition-colors cursor-pointer active:bg-sand/25"
                       onClick={() => {
                         const foundBook = (allBooks || []).find(b => String(b.id) === String(r.bookId));
@@ -183,7 +183,9 @@ export default function IndividualPersonPage({ person, allBooks, onBack, onOpenB
                       </td>
                       <td className="px-1.5 py-2 text-center">
                         <span className={`text-[8.5px] uppercase tracking-wide leading-tight ${getStatusBadgeStyle(r.personStatus || (isHolding ? 'Holding' : 'Returned'))}`}>
-                          {displayValue(r.personStatus || (isHolding ? 'Holding' : 'Returned'))}
+                          {r.loanDirection === 'inbound'
+                            ? t(r.personStatus === 'Returned' ? 'custody.returnedTo' : 'custody.borrowedFrom') + ' ' + person.name
+                            : displayValue(r.personStatus || (isHolding ? 'Holding' : 'Returned'))}
                         </span>
                       </td>
                       <td className="px-1.5 py-2 text-[9.5px]">

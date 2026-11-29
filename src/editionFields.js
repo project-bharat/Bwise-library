@@ -6,12 +6,14 @@ const genres = {
   'business & economics': 'Business & Finance'
 };
 
-export function editionFields(language, subjects = [], price) {
+export function editionFields(language, subjects = [], price, pageCount) {
   const names = subjects.map(subject => typeof subject === 'string' ? subject : subject?.name || '');
   const keys = names.flatMap(name => name.toLowerCase().split('/').map(part => part.trim()));
   return {
     language: languages[String(language || '').split('/').pop()] || '',
     category: keys.map(key => genres[key]).find(Boolean) || '',
+    tags: [...new Set(names.filter(Boolean))],
+    pageCount: Number.isSafeInteger(pageCount) && pageCount > 0 ? pageCount : null,
     amount: price?.currencyCode === 'INR' && Number.isFinite(price.amount) && price.amount >= 0 ? price.amount : null
   };
 }

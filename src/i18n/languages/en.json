@@ -1,5 +1,15 @@
 {
   "meta": {
+    "onlineCover": "Online cover",
+    "pages": "Pages",
+    "coverSource": "ISBN lookup",
+    "takePhoto": "Take Photo",
+    "gallery": "Choose from Gallery",
+    "changeCover": "Change Cover",
+    "previewCover": "Preview cover",
+    "edit": "Edit",
+    "status": "Status",
+    "save": "Save",
     "lookup": "Look up ISBN",
     "loading": "Looking up edition…",
     "found": "Edition found. Empty fields filled.",
@@ -14,10 +24,15 @@
     "coverError": "This image could not be opened."
   },
   "shelf": {
-    "title": "Shelf Check",
+    "title": "Scan Books",
+    "search": "Look Up",
+    "online": "Search Online",
+    "add": "Add to My Library",
+    "noCopies": "No matching copy in your saved library.",
     "lookup": "ISBN, title or author",
     "check": "Check library",
     "scan": "Scan ISBN",
+    "torch": "Flashlight",
     "invalid": "Enter a valid ISBN-10 or ISBN-13.",
     "camera": "Camera unavailable. Enter the ISBN manually.",
     "exact": "Copies of this edition",
@@ -25,8 +40,20 @@
     "copy": "Add another copy",
     "none": "No matching copy in your saved library. For an ISBN, open New Book Entry to look up edition details online."
   },
+  "reports": {"title":"Reports","catalog":"Full Book Catalog","status":"Book Status Report","borrowed":"Borrowed Books Report","summary":"Library Summary","wishlist":"Wishlist","backup":"Local & Cloud Backup","add":"Add Book to Wishlist"},
+  "custody": {"lender":"Lender","borrowedFrom":"Borrowed from","returnedTo":"Returned to"},
   "year": {
-    "title": "Your Reading Year",
+    "years": "Years",
+    "annual": "Annual",
+    "monthly": "Monthly",
+    "setGoal": "Set Goal",
+    "pick": "Pick from Wishlist",
+    "resume": "Resume Reading",
+    "readingGoal": "Your Reading Goal",
+    "editGoal": "Edit Goal",
+    "genre": "Most-read genre",
+    "achievements": "Your Achievements",
+    "title": "Reading History",
     "detail": "Set a yearly goal and follow your pace, month by month.",
     "goal": "Yearly book goal",
     "save": "Save goal",
@@ -208,6 +235,9 @@
     "gifted": "Gifted"
   },
   "wishlist": {
+    "filterAll": "All",
+    "filterNotOwned": "Not in possession",
+    "filterOwned": "In possession",
     "title": "Wishlist",
     "add": "Add to Wishlist",
     "edit": "Edit Wishlist Item",
@@ -230,6 +260,9 @@
     "exportFailed": "Export failed"
   },
   "legacy": {
+    "Borrowed from friend": "Borrowed from friend",
+    "Borrowed from library": "Borrowed from library",
+    "Borrowed": "Borrowed",
     "Manage & Add Readers": "Manage & Add Readers",
     "Reader Directory": "Reader Directory",
     "Configuration": "Configuration",

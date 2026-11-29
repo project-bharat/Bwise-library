@@ -9,7 +9,7 @@ const badgeAssets = import.meta.glob('../../resources/brand/Bwise_Brand_Assets/b
   import: 'default'
 });
 
-export default function ReadingBadges({ completions }) {
+export default function ReadingBadges({ completions, onWishlist, onContinue }) {
   const { t, language } = useTranslation();
   const progress = summarizeReadingProgress(completions);
   const nextBadge = READING_BADGES.find(badge => progress.lifetimeFinished < badge.threshold);
@@ -17,16 +17,20 @@ export default function ReadingBadges({ completions }) {
       <div className="rounded-2xl border border-sand/60 bg-white p-4 shadow-sm">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <h2 className="text-base font-black text-forest">{t('progress.milestones')}</h2>
+            <h2 className="text-base font-black text-forest">{t('year.achievements')}</h2>
             <p className="mt-1 text-xs text-stone-600">{t('progress.lifetimeCount', {
               count: formatLocaleNumber(progress.lifetimeFinished, {}, language)
             })}</p>
           </div>
-          {nextBadge
-            ? <p className="text-right text-xs font-semibold text-ochre">{t('progress.toNextBadge', {
-              count: formatLocaleNumber(nextBadge.threshold - progress.lifetimeFinished, {}, language)
-            })}</p>
-            : <p className="text-right text-xs font-semibold text-emerald-700">{t('progress.allBadgesEarned')}</p>}
+        </div>
+        <div className="mt-3 rounded-xl bg-teal-50 p-3 text-center">
+          <p className="text-sm font-bold text-forest">{nextBadge ? t('progress.toNextBadge', {
+            count: formatLocaleNumber(nextBadge.threshold - progress.lifetimeFinished, {}, language)
+          }) : t('progress.allBadgesEarned')}</p>
+          {nextBadge && onWishlist && <div className="mt-2 flex flex-wrap justify-center gap-2">
+            <button type="button" className="rounded-lg bg-forest px-3 py-2 text-xs font-bold text-white" onClick={onContinue}>{t('year.resume')}</button>
+            <button type="button" className="rounded-lg border border-teal-300 px-3 py-2 text-xs font-bold text-forest" onClick={onWishlist}>{t('year.pick')}</button>
+          </div>}
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">

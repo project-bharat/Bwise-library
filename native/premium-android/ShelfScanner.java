@@ -2,15 +2,22 @@ package com.bharatrasve.bwiselibrary;
 
 import android.app.Activity;
 import androidx.activity.result.ActivityResult;
-import com.getcapacitor.*;
-import com.getcapacitor.annotation.*;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
 import com.journeyapps.barcodescanner.ScanOptions;
 
 @CapacitorPlugin(name = "ShelfScanner")
 public class ShelfScanner extends Plugin {
     @PluginMethod public void scan(PluginCall call) {
         ScanOptions options = new ScanOptions();
-        options.setDesiredBarcodeFormats("EAN_13");
+        options.setCaptureActivity(PortraitShelfCapture.class);
+        options.setOrientationLocked(false);
+        options.setDesiredBarcodeFormats("EAN_13", "CODE_128", "CODE_39");
+        options.addExtra("BWISE_TORCH_LABEL", call.getString("torchLabel", "Flashlight"));
         options.setBeepEnabled(false);
         options.setBarcodeImageEnabled(false);
         options.setPrompt(call.getString("prompt", "Scan ISBN"));
