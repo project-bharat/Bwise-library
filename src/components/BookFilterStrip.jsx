@@ -96,7 +96,7 @@ export default function BookFilterStrip({ groups, selections, onChange, onReset,
                 </label>
               ))}
             </div>
-            <div className="border-t border-sand/50 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="border-t border-sand/50 p-3 pb-[calc(.75rem+var(--safe-bottom))]">
               <button type="button" onClick={() => onOpenGroup(null)} className="min-h-11 w-full rounded-xl bg-forest px-4 text-sm font-bold text-white">
                 {t('bookFilters.done')}
               </button>

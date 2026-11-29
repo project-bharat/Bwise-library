@@ -1,27 +1,49 @@
 {
+  "nav": {
+    "primary": "Main navigation",
+    "history": "History"
+  },
+  "setup": {
+    "language": "Choose language",
+    "permissions": "Permissions Needed",
+    "explanation": "These permissions are optional. You can continue without granting them.",
+    "notifications": "Notifications",
+    "notificationsDetail": "Remind you when books are due.",
+    "contacts": "Contacts",
+    "contactsDetail": "Choose a reader from your device contacts.",
+    "camera": "Camera",
+    "cameraDetail": "Scan ISBN barcodes.",
+    "continue": "Continue",
+    "skip": "Skip"
+  },
   "meta": {
     "onlineCover": "Online cover",
     "pages": "Pages",
     "coverSource": "ISBN lookup",
     "takePhoto": "Take Photo",
-    "gallery": "Choose from Gallery",
+    "gallery": "Gallery",
     "changeCover": "Change Cover",
     "previewCover": "Preview cover",
     "edit": "Edit",
     "status": "Status",
     "save": "Save",
-    "lookup": "Look up ISBN",
+    "lookup": "Look Up",
     "loading": "Looking up edition…",
     "found": "Edition found. Empty fields filled.",
     "missing": "Edition not found. Enter details manually.",
     "offline": "Lookup unavailable. You can enter details manually.",
     "rating": "Rating",
-    "tags": "Tags (comma-separated)",
+    "tags": "Tags",
     "author": "Most-read author",
     "average": "Average rating",
     "export": "Export catalog",
     "cover": "Choose book cover",
-    "coverError": "This image could not be opened."
+    "coverError": "This image could not be opened.",
+    "bookCover": "Book cover",
+    "tagPlaceholder": "Separate tags with commas",
+    "removeTag": "Remove {{tag}}",
+    "cancel": "Cancel",
+    "price": "Price (₹)"
   },
   "shelf": {
     "title": "Scan Books",
@@ -65,9 +87,15 @@
     "export": "Export Backup File",
     "import": "Import Backup File",
     "clear": "Clear",
-    "connectPro": "Get Premium to connect Google"
+    "connectPro": "Get Premium to connect Google",
+    "calendar": "Your Reading Calendar",
+    "oneRead": "1 book read",
+    "booksRead": "{{count}} books read",
+    "moreToGo": "{{count}} more to go",
+    "removedBook": "Book removed from library"
   },
   "premium": {
+    "featureLauncher": "Dedicated Premium app launcher icon",
     "title": "B-wise Library Premium",
     "promptTitle": "Save your library data",
     "promptDetail": "Back up automatically and restore on another Android phone with the same Google account.",

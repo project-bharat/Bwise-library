@@ -1,17 +1,37 @@
 package com.bharatrasve.bwiselibrary;
 
 import android.app.Activity;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.journeyapps.barcodescanner.ScanOptions;
 
-@CapacitorPlugin(name = "ShelfScanner")
+@CapacitorPlugin(name = "ShelfScanner", permissions = {
+    @com.getcapacitor.annotation.Permission(alias = "camera", strings = { Manifest.permission.CAMERA })
+})
 public class ShelfScanner extends Plugin {
+    @Override @PluginMethod public void requestPermissions(PluginCall call) {
+        if (!getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            call.resolve();
+        } else if (getPermissionState("camera") == PermissionState.GRANTED) {
+            checkPermissions(call);
+        } else {
+            requestPermissionForAlias("camera", call, "cameraPermissionResult");
+        }
+    }
+
+    @com.getcapacitor.annotation.PermissionCallback
+    private void cameraPermissionResult(PluginCall call) {
+        checkPermissions(call);
+    }
+
     @PluginMethod public void scan(PluginCall call) {
         ScanOptions options = new ScanOptions();
         options.setCaptureActivity(PortraitShelfCapture.class);

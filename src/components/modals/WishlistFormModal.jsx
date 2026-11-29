@@ -1,3 +1,6 @@
+import { displayValue } from '../../i18n';
+import { editionLanguages, mergeEditionTags } from '../../editionFields';
+import { canScan, scanEdition } from '../../native/shelfScanner';
 import { categoryLabel } from '../../genres';
 import React, { useState, useEffect, useRef } from 'react';
 import { lookupEdition } from '../../bookMetadata';
@@ -10,7 +13,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
   const { t } = useTranslation();
   const [title, setTitle] = useState(initial.title || '');
   const [author, setAuthor] = useState(initial.author || '');
-  const [category, setCategory] = useState(initial.category || (config.categories && config.categories[0]) || 'Literature');
+  const [category, setCategory] = useState(initial.category || '');
   const [language, setLanguage] = useState(initial.language || '');
   const [isbn, setIsbn] = useState(initial.isbn || '');
   const [lookupStatus, setLookupStatus] = useState('');
@@ -18,20 +21,44 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
   const lookupId = useRef(0);
   useEffect(() => () => { lookupId.current++; }, []);
 
-  async function findEdition() {
+  const [scanning, setScanning] = useState(false);
+  const edited = useRef(new Set());
+  const edit = (field, setter) => event => {
+    edited.current.add(field);
+    setter(event.target.value);
+  };
+
+  async function scan() {
+    setScanning(true);
+    try {
+      const { isbn: value } = await scanEdition(t('shelf.scan'), t('shelf.torch'));
+      if (!value) return;
+      const code = isbn13(value);
+      if (!code) { setLookupStatus('invalid'); return; }
+      setIsbn(code);
+      if (code !== isbn13(isbn)) setEdition({ tags: initial.tags });
+      await findEdition(code);
+    } catch {
+      setLookupStatus('camera');
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  async function findEdition(code) {
     const id = ++lookupId.current;
     setLookupStatus('loading');
     try {
-      const result = await lookupEdition(isbn);
+      const result = await lookupEdition(code);
       if (id !== lookupId.current) return;
       setLookupStatus(result ? 'found' : 'missing');
       if (!result) return;
-      setEdition(result);
-      setTitle(value => value.trim() || result.title);
-      setAuthor(value => value.trim() || result.author);
-      if (result.category && config.categories?.includes(result.category)) setCategory(result.category);
-      if (result.language) setLanguage(value => value || result.language);
-      if (result.amount != null) setAmount(value => value === '' ? result.amount : value);
+      setEdition(value => ({ ...value, ...result, tags: mergeEditionTags(value.tags, result.tags) }));
+      if (!edited.current.has('title')) setTitle(value => value.trim() || result.title);
+      if (!edited.current.has('author')) setAuthor(value => value.trim() || result.author);
+      if (result.category && config.categories?.includes(result.category) && !edited.current.has('category')) setCategory(value => value || result.category);
+      if (editionLanguages.includes(result.language) && !edited.current.has('language')) setLanguage(value => value || result.language);
+      if (result.amount != null && !edited.current.has('amount')) setAmount(value => value === '' ? result.amount : value);
     } catch {
       if (id === lookupId.current) setLookupStatus('offline');
     }
@@ -42,7 +69,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
   const isAlreadyInPossession = rawInitStatus.includes('in possession') && !rawInitStatus.includes('not in possession');
   const [status, setStatus] = useState(isAlreadyInPossession ? 'in possession' : 'not in possession');
 
-  const [amount, setAmount] = useState(initial.amount || '');
+  const [amount, setAmount] = useState(initial.amount ?? '');
   const [initialStatus, setInitialStatus] = useState('Purchased');
   const [currentStatus, setCurrentStatus] = useState('COLLECTED');
   const [notes, setNotes] = useState(initial.notes || '');
@@ -85,109 +112,111 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
       });
   };
 
-  // Strict check: only true when user actively selects "in possession"
-  const isInPossession = status === 'in possession';
-
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3">
-      <div className="bg-white w-full max-w-sm rounded-xl p-4 shadow-2xl border border-sand/40 max-h-[90vh] overflow-y-auto">
-        <div className="flex justify-between items-center border-b pb-2 mb-3">
-          <h2 className="text-xs font-black uppercase text-forest tracking-wide">
-            {isNew ? t('reports.add') : t('legacy.Edit Wishlist Item')}
+    <div className="safe-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+      <div role="dialog" aria-modal="true" aria-labelledby="wishlist-form-title" className="flex max-h-full w-full max-w-sm flex-col overflow-hidden rounded-2xl bg-[#F4F7F6] shadow-2xl">
+        <header className="flex shrink-0 items-center gap-2 bg-[#183531] px-3 py-2 text-white">
+          <h2 id="wishlist-form-title" className="min-w-0 flex-1 font-black leading-tight">
+            {isNew ? t('legacy.Add Book to Wishlist') : t('legacy.Edit Wishlist Item')}
           </h2>
-          <button onClick={onClose} className="text-stone-400 hover:text-stone-700 p-1"><i className="fa-solid fa-xmark"></i></button>
-        </div>
-        <form onSubmit={handleSubmit} className="space-y-2.5 text-xs">
-          <div className="flex items-end gap-2">
-            <label className="min-w-0 flex-1 font-bold">ISBN<input value={isbn} onChange={event => {
-              lookupId.current++;
-              setIsbn(event.target.value);
-              setEdition({});
-              setLookupStatus('');
-            }} className="mt-1 block w-full rounded border p-2" /></label>
-            <button type="button" disabled={!isbn13(isbn) || lookupStatus === 'loading'} className="rounded bg-teal-100 px-3 py-2 font-bold text-forest disabled:opacity-50" onClick={findEdition}>{t('meta.lookup')}</button>
-          </div>
-          {lookupStatus && <p role="status">{t('meta.' + lookupStatus)}</p>}
-          <div>
-            <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Book Title')} *</label>
-            <input type="text" required autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={t('legacy.Book title example')} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 font-bold text-xs" />
-          </div>
-          <div>
-            <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Author')}</label>
-            <datalist id="library-authors">{authors.map(name => <option key={name} value={name} />)}</datalist><input list="library-authors" type="text" value={author} onChange={e => setAuthor(e.target.value)} placeholder={t('legacy.Author name')} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 text-xs" />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
+          {canScan && <button type="button" disabled={scanning} className="edition-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
+          <button type="button" onClick={onClose} className="h-10 w-8 shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
+        </header>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+          <div className="wishlist-edition space-y-3 overflow-y-auto p-4">
+            <div className="flex items-end gap-2">
+              <label className="edition-field flex-1">ISBN<input value={isbn} onChange={event => {
+                lookupId.current++;
+                setIsbn(event.target.value);
+                setEdition({ tags: initial.tags });
+                setLookupStatus('');
+              }} /></label>
+              <button type="button" disabled={!isbn13(isbn) || lookupStatus === 'loading'} className="edition-submit gap-2 px-3" onClick={() => findEdition(isbn)}><i className="fa-solid fa-magnifying-glass" />{t('meta.lookup')}</button>
+            </div>
+            {lookupStatus && <p role="status" className={lookupStatus === 'found' ? 'edition-found' : 'text-sm text-slate-700'}>{lookupStatus === 'found' && <i className="fa-regular fa-circle-check mr-2" />}{t((['camera', 'invalid'].includes(lookupStatus) ? 'shelf.' : 'meta.') + lookupStatus)}</p>}
             <div>
-              <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Category')}</label>
-              <select value={category} onChange={e => setCategory(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1.5 text-xs">
-                {((config && config.categories) || []).map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
-              </select>
+              <label htmlFor="wish-title">{t('legacy.Book Title')} *</label>
+              <input type="text" required id="wish-title" value={title} onChange={edit('title', setTitle)} placeholder={t('legacy.Book title example')} />
             </div>
             <div>
-              <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Language')}</label>
-              <select value={language} onChange={e => setLanguage(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1.5 text-xs">
-                <option value="">—</option><option value="English">{t('legacy.English')}</option><option value="Marathi">{t('legacy.Marathi')}</option><option value="Hindi">{t('legacy.Hindi')}</option><option value="Sanskrit">{t('values.Sanskrit')}</option><option value="Other">{t('values.Other')}</option>
-              </select>
+              <label htmlFor="wish-author">{t('legacy.Author')}</label>
+              <datalist id="wishlist-authors">{authors.map(name => <option key={name} value={name} />)}</datalist><input list="wishlist-authors" type="text" id="wish-author" value={author} onChange={edit('author', setAuthor)} placeholder={t('legacy.Author name')} />
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Amount (₹)')}</label>
-              <input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 text-xs font-bold" />
-            </div>
-            <div>
-              <label className="text-[9px] font-black uppercase text-stone-500">{t('values.Acquisition status')}</label>
-              <select value={status} onChange={e => setStatus(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1.5 text-xs font-bold text-forest">
-                <option value="not in possession">{t('legacy.Not In Possession')}</option>
-                <option value="in possession">{t('legacy.In Possession (Add)')}</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Show {t('legacy.Initial Status')} and Current Status ONLY when user chooses In Possession */}
-          {status === 'in possession' && (
-            <div className="p-2.5 bg-emerald-50 rounded border border-emerald-300 animate-fade-in">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-[8px] font-black uppercase text-emerald-900">{t('legacy.Initial Status')}</label>
-                  <select
-                    value={initialStatus}
-                    onChange={e => setInitialStatus(e.target.value)}
-                    className="w-full bg-white border border-emerald-400 rounded px-1.5 py-1 text-[11px] font-bold text-charcoal outline-none"
-                  >
-                    {((config && config.initialStatuses) || ['Purchased', 'RECEIVED GIFT', 'Borrowed from library', 'Borrowed from friend']).map(s => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[8px] font-black uppercase text-emerald-900">{t('legacy.Current Status')}</label>
-                  <select
-                    value={currentStatus}
-                    onChange={e => setCurrentStatus(e.target.value)}
-                    className="w-full bg-white border border-emerald-400 rounded px-1.5 py-1 text-[11px] font-bold text-forest outline-none"
-                  >
-                    <option value="COLLECTED">{t('legacy.COLLECTED')}</option>
-                    <option value="LENT">{t('legacy.LENT')}</option>
-                    <option value="LOST">{t('legacy.LOST')}</option>
-                    <option value="DAMAGED">{t('legacy.DAMAGED')}</option>
-                  </select>
-                </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="wish-category">{t('legacy.Category')}</label>
+                <select id="wish-category" value={category} onChange={edit('category', setCategory)}>
+                  <option value="">—</option>
+                  {category && !config.categories?.includes(category) && <option value={category}>{categoryLabel(category)}</option>}
+                  {(config.categories || []).map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="wish-language">{t('legacy.Language')}</label>
+                <select id="wish-language" value={language} onChange={edit('language', setLanguage)}>
+                  <option value="">—</option>
+                  {language && !editionLanguages.includes(language) && <option value={language}>{displayValue(language)}</option>}
+                  {editionLanguages.map(value => <option key={value} value={value}>{displayValue(value)}</option>)}
+                </select>
               </div>
             </div>
-          )}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="wish-amount">{t('legacy.Amount (₹)')}</label>
+                <input type="number" min="0" step="0.01" id="wish-amount" value={amount} onChange={edit('amount', setAmount)} />
+              </div>
+              <div>
+                <label htmlFor="wish-acquisition">{t('values.Acquisition status')}</label>
+                <select id="wish-acquisition" value={status} onChange={e => setStatus(e.target.value)}>
+                  <option value="not in possession">{t('legacy.Not In Possession')}</option>
+                  <option value="in possession">{t('legacy.In Possession (Add)')}</option>
+                </select>
+              </div>
+            </div>
 
-          <div>
-            <label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Notes / Bookstore Target')}</label>
-            <input type="text" placeholder={t('legacy.e.g. Check Pune Book Fair')} value={notes} onChange={e => setNotes(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 text-xs" />
+            {/* Show {t('legacy.Initial Status')} and Current Status ONLY when user chooses In Possession */}
+            {status === 'in possession' && (
+              <div className="p-2.5 bg-emerald-50 rounded border border-emerald-300 animate-fade-in">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label htmlFor="wish-initial-status">{t('legacy.Initial Status')}</label>
+                    <select id="wish-initial-status"
+                      value={initialStatus}
+                      onChange={e => setInitialStatus(e.target.value)}
+                    >
+                      {((config && config.initialStatuses) || ['Purchased', 'RECEIVED GIFT', 'Borrowed from library', 'Borrowed from friend']).map(s => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="wish-current-status">{t('legacy.Current Status')}</label>
+                    <select id="wish-current-status"
+                      value={currentStatus}
+                      onChange={e => setCurrentStatus(e.target.value)}
+                    >
+                      <option value="COLLECTED">{t('legacy.COLLECTED')}</option>
+                      <option value="LENT">{t('legacy.LENT')}</option>
+                      <option value="LOST">{t('legacy.LOST')}</option>
+                      <option value="DAMAGED">{t('legacy.DAMAGED')}</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="wish-notes">{t('legacy.Notes / Bookstore Target')}</label>
+              <input type="text" placeholder={t('legacy.e.g. Check Pune Book Fair')} id="wish-notes" value={notes} onChange={e => setNotes(e.target.value)} />
+            </div>
+
           </div>
-
-          <div className="pt-2 flex items-center space-x-2">
-            <button type="button" onClick={onClose} className="w-1/3 py-2 bg-stone-100 text-stone-700 font-bold rounded text-xs uppercase active:scale-95">{t('legacy.Cancel')}</button>
-            <button type="submit" disabled={isSubmitting} className="w-2/3 py-2 bg-forest text-alabaster font-black rounded text-xs uppercase tracking-wider active:scale-95 shadow">
-              {isSubmitting ? t('legacy.Saving...') : t('legacy.Save Wishlist')}
+          <footer className="edition-footer wishlist-footer">
+            <button type="button" onClick={onClose} className="edition-cancel"><i className="fa-solid fa-xmark" />{t('meta.cancel')}</button>
+            <button type="submit" disabled={isSubmitting || scanning || lookupStatus === 'loading'} className="edition-submit w-28 gap-2">
+              <i className="fa-solid fa-check" />{isSubmitting ? t('legacy.Saving...') : t('meta.save')}
             </button>
-          </div>
+          </footer>
         </form>
       </div>
     </div>

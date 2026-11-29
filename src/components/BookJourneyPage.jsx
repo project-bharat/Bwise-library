@@ -201,8 +201,8 @@ export default function BookJourneyPage({ book, onUpdated, onEditDetails, onEdit
                     )}
                   </div>
                   {idx === timelineItems.length - 1
-                    ? <button type="button" onClick={onEditStatus} title={t('legacy.Update Status & Journey')} className={`min-h-8 rounded border px-2 text-[10px] font-black ${getStatusBadgeStyle(item.statusLabel)}`}>{displayStatus(item.statusLabel)}</button>
-                    : <span className={`rounded border px-1.5 py-0.5 text-[8px] font-black ${getStatusBadgeStyle(item.statusLabel)}`}>{displayStatus(item.statusLabel)}</span>}
+                    ? <button type="button" onClick={onEditStatus} title={t('legacy.Update Status & Journey')} className="journey-status">{displayStatus(item.statusLabel)}</button>
+                    : <span className="journey-status">{displayStatus(item.statusLabel)}</span>}
                 </div>
 
                 <p className="text-[10px] font-bold text-charcoal mt-1">{item.notes}</p>

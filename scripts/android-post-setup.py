@@ -153,8 +153,21 @@ if 'registerPlugin(PremiumPlugin.class)' not in main_source:
         super.onCreate(state);
     }
 ''', 1)
-    with open(main_activity, 'w', encoding='utf-8') as main_file:
-        main_file.write(main_source)
+contacts_registration = 'registerPlugin(getcapacitor.community.contacts.LibraryContacts.class);'
+if contacts_registration not in main_source:
+    main_source = main_source.replace(
+        '        registerPlugin(ShelfScanner.class);',
+        '        registerPlugin(ShelfScanner.class);\n        ' + contacts_registration,
+        1,
+    )
+if 'EdgeLayout.install(this)' not in main_source:
+    main_source = main_source.replace(
+        '        super.onCreate(state);',
+        '        super.onCreate(state);\n        if (getBridge() != null) EdgeLayout.install(this);',
+        1,
+    )
+with open(main_activity, 'w', encoding='utf-8') as main_file:
+    main_file.write(main_source)
 dependencies = (
     'com.journeyapps:zxing-android-embedded:4.3.0',
     'com.google.zxing:core:3.3.3',

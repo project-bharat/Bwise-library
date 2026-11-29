@@ -2,15 +2,26 @@
   "appId": "com.bharatrasve.bwiselibrary",
   "appName": "B-wise Library",
   "webDir": "dist",
-  "server": { "androidScheme": "https" },
+  "server": {
+    "androidScheme": "https"
+  },
   "plugins": {
-    "CapacitorHttp": { "enabled": true },
+    "CapacitorHttp": {
+      "enabled": true
+    },
     "SplashScreen": {
       "launchShowDuration": 1800,
       "launchAutoHide": false,
       "backgroundColor": "#1E3535",
       "showSpinner": false
     },
-    "StatusBar": { "style": "DARK", "backgroundColor": "#1E3535", "overlaysWebView": false }
+    "SystemBars": {
+      "style": "DARK",
+      "insetsHandling": "disable"
+    }
+  },
+  "android": {
+    "backgroundColor": "#183531",
+    "adjustMarginsForEdgeToEdge": "disable"
   }
 }

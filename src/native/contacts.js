@@ -1,16 +1,18 @@
-import { Capacitor } from '@capacitor/core';
-import { Contacts } from '@capacitor-community/contacts';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+const contacts = registerPlugin('LibraryContacts');
+export const requestContactsPermission = () => contacts.requestPermissions();
 
 export async function getDeviceContacts() {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Device contacts are available in the Android app.');
   }
-  const permission = await Contacts.requestPermissions();
-  if (permission?.contacts === 'denied') {
+  const permission = await requestContactsPermission();
+  if (permission?.contacts !== 'granted') {
     throw new Error('Contacts permission is denied. Enable it in Android Settings to select a reader.');
   }
 
-  const result = await Contacts.getContacts({
+  const result = await contacts.getContacts({
     projection: {
       name: true,
       phones: true,

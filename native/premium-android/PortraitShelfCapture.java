@@ -4,6 +4,9 @@ import android.content.pm.PackageManager;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.ToggleButton;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.journeyapps.barcodescanner.CaptureActivity;
 import com.journeyapps.barcodescanner.DecoratedBarcodeView;
 
@@ -35,6 +38,17 @@ public class PortraitShelfCapture extends CaptureActivity {
             params.setMargins(margin, margin, margin, margin);
             final FrameLayout content = findViewById(android.R.id.content);
             content.addView(torch, params);
+            ViewCompat.setOnApplyWindowInsetsListener(torch, (view, insets) -> {
+                Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                int top = margin + safe.top;
+                int end = margin + Math.max(safe.left, safe.right);
+                if (params.topMargin != top || params.getMarginEnd() != end) {
+                    params.topMargin = top;
+                    params.setMarginEnd(end);
+                    torch.setLayoutParams(params);
+                }
+                return insets;
+            });
         }
         return scanner;
     }

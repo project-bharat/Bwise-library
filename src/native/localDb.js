@@ -1,4 +1,5 @@
 import { catalogCategories } from '../genres';
+import { mergeEditionTags } from '../editionFields';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { getItemStrict } from './storage';
@@ -588,7 +589,7 @@ async function mutateLocalNow(method, args = []) {
         if (!book.category && payload.config.categories.includes(value.info.category)) book.category = value.info.category;
         if (book.amount == null && value.info.amount != null) book.amount = value.info.amount;
         if (!book.pageCount && value.info.pageCount) book.pageCount = value.info.pageCount;
-        if (!book.tags?.length && value.info.tags?.length) book.tags = value.info.tags;
+        if (value.info.tags?.length) book.tags = mergeEditionTags(book.tags, value.info.tags);
         if (!book.coverData && value.info.coverData) {
           book.coverData = value.info.coverData;
           book.coverSource = 'isbn';

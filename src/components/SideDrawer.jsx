@@ -3,7 +3,7 @@ import SupportDeveloper from './SupportDeveloper';
 import premiumTag from '../../resources/brand/Bwise_Brand_Assets/premium/tag/png_h48/premium_tag_h48.png';
 import { useTranslation } from '../i18n/useTranslation';
 
-export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddPerson, onAddCategory, onAddLocation, onAddStatus, profile, onShelfCheck, onReadingYear, onPremium, onCloudBackup, isPro, onReports, onExportBackup, onRestoreClick, onAccount, onCallDeveloper, displayLanguage = 'en', onLanguageChange }) {
+export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddPerson, onAddCategory, onAddLocation, onAddStatus, profile, onShelfCheck, onPremium, onCloudBackup, isPro, onReports, onExportBackup, onRestoreClick, onAccount, onCallDeveloper, displayLanguage = 'en', onLanguageChange }) {
   const { t } = useTranslation();
   return (
     <div className={`fixed inset-0 z-50 transition-all duration-300 ${isOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
@@ -11,7 +11,7 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
       <div className={`absolute top-0 right-0 w-72 h-full bg-white shadow-2xl transition-transform duration-300 flex flex-col justify-between ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
         <div className="overflow-y-auto hide-scrollbar">
           <div
-            className="p-4 text-white flex justify-between items-start shadow-md border-b border-white/10"
+            className="p-4 pt-[calc(1rem+var(--safe-top))] text-white flex justify-between items-start shadow-md border-b border-white/10"
             style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
           >
             <button type="button" onClick={onAccount} className="flex items-center space-x-2.5 text-left">
@@ -34,7 +34,6 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
                 <option value="en">English</option><option value="mr">मराठी</option><option value="hi">हिन्दी</option>
               </select></label>
               <button onClick={onShelfCheck} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-barcode" />{t('shelf.title')}</button>
-              <button onClick={onReadingYear} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-chart-column" />{t('year.title')}</button>
               <button onClick={onReports} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-file-lines" />{t('reports.title')}</button>
             <div>
               <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1 px-1">{t('legacy.Reader Directory')}</p>
@@ -75,7 +74,7 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
             </div>
           </div>
         </div>
-        <div className="p-3.5 border-t border-white/10 text-center select-none flex flex-col items-center justify-center bg-gradient-to-r from-[#033636] via-[#047372] to-[#052626]">
+        <div className="p-3.5 pb-[calc(.875rem+var(--safe-bottom))] border-t border-white/10 text-center select-none flex flex-col items-center justify-center bg-gradient-to-r from-[#033636] via-[#047372] to-[#052626]">
           <div className="mb-2"><SupportDeveloper compact /></div>          <img src="/horizontal-logo.png" alt={t('legacy.B-wise Library')} className="w-36 max-w-full h-auto max-h-10 object-contain mb-2" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
           <p className="text-[8px] font-black text-white/75 tracking-widest mb-1.5 uppercase">DEVELOPED BY - BHARAT RASVE © 2026</p>
           <div className="flex items-center space-x-2">

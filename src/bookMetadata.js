@@ -1,8 +1,8 @@
-import { editionFields } from './editionFields';
-import { compactCover } from './coverImage';
-import { isbn13 } from './isbn';
+import { editionFields, mergeEditionTags } from './editionFields.js';
+import { compactCover } from './coverImage.js';
+import { isbn13 } from './isbn.js';
 
-const cacheName = 'bwise-editions-v2';
+const cacheName = 'bwise-editions-v3';
 const path = (isbn, kind) => new URL('/edition-cache/' + isbn + '/' + kind, location.origin).href;
 const opening = (name = cacheName) => globalThis.caches?.open(name).catch(() => null);
 const pending = new Map();
@@ -12,7 +12,7 @@ async function request(url, type = 'json') {
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) throw new Error('lookupUnavailable');
+    if (!response.ok) throw new Error(response.status === 404 ? 'notFound' : 'lookupUnavailable');
     return type === 'blob' ? await response.blob() : await response.json();
   } finally {
     clearTimeout(timer);
@@ -82,17 +82,20 @@ async function findEdition(isbn) {
     }
     return info;
   }
-  if (!navigator.onLine) {
-    const oldCache = await opening('bwise-editions-v1');
-    const oldInfo = await oldCache?.match(path(isbn, 'info'));
-    if (oldInfo) {
-      const info = await oldInfo.json();
-      return info.coverData ? { ...info, coverSource: 'isbn' } : info;
+  if (navigator.onLine === false) {
+    for (const name of ['bwise-editions-v2', 'bwise-editions-v1']) {
+      const oldCache = await opening(name);
+      const oldInfo = await oldCache?.match(path(isbn, 'info'));
+      if (oldInfo) {
+        const info = await oldInfo.json();
+        return info.coverData ? { ...info, coverSource: 'isbn' } : info;
+      }
     }
     throw new Error('lookupUnavailable');
   }
   let info, image;
   let primaryUnavailable = false;
+  let fallbackUnavailable = false;
   try {
     const data = await request('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn);
     const item = data.items?.find(({volumeInfo: book}) =>
@@ -103,22 +106,31 @@ async function findEdition(isbn) {
       image = volume.imageLinks?.thumbnail?.replace(/^http:/, 'https:');
     }
   } catch { primaryUnavailable = true; }
-  if (!info || !info.author) {
-    try {
-      const data = await request('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:' + isbn);
-      const edition = data['ISBN:' + isbn];
-      if (edition?.title) {
-        const author = (edition.authors || []).map(entry => entry.name).filter(Boolean).join(', ');
-        if (info) {
-          info.author = author;
-        } else {
-          info = { ...editionFields(edition.languages?.[0]?.key, edition.subjects, null, edition.number_of_pages), title: edition.title, author };
-        }
-        image ||= edition.cover?.medium;
-      }
-    } catch (error) {
-      if (!info) throw error;
+  if (!info?.author || !info.category || !info.language || !info.pageCount) {
+    const key = 'ISBN:' + isbn;
+    const [books, isbnRecord] = await Promise.allSettled([
+      request('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=' + key),
+      !info?.language || !info?.pageCount ? request('https://openlibrary.org/isbn/' + isbn + '.json') : null,
+    ]);
+    fallbackUnavailable = [books, isbnRecord].some(result => result.status === 'rejected' && result.reason?.message !== 'notFound');
+    const edition = books.value?.[key];
+    const record = isbnRecord.value;
+    const subjects = [...(edition?.subjects || []), ...(record?.subjects || [])];
+    const metadata = editionFields([...(edition?.languages || []), ...(record?.languages || [])], subjects, null,
+      edition?.number_of_pages || record?.number_of_pages);
+    if (info) {
+      info.author ||= (edition?.authors || []).map(entry => entry.name).filter(Boolean).join(', ');
+      info.category ||= metadata.category;
+      info.language ||= metadata.language;
+      info.pageCount ||= metadata.pageCount;
+      info.tags = mergeEditionTags(info.tags, metadata.tags);
+    } else if (edition?.title || record?.title) {
+      info = { ...metadata, isbn, title: edition?.title || record.title,
+        author: (edition?.authors || []).map(entry => entry.name).filter(Boolean).join(', ') };
+    } else if (fallbackUnavailable) {
+      throw new Error('lookupUnavailable');
     }
+    image ||= edition?.cover?.medium;
   }
   if (!info) {
     if (primaryUnavailable) throw new Error('lookupUnavailable');
@@ -128,7 +140,7 @@ async function findEdition(isbn) {
   if (blob) {
     try { await cache?.put(path(isbn, 'cover'), new Response(blob)); } catch { /* Storage may be full. */ }
   }
-  try { await cache?.put(path(isbn, 'info'), new Response(JSON.stringify(info))); } catch { /* Storage may be full. */ }
+  try { if (!fallbackUnavailable && !primaryUnavailable) await cache?.put(path(isbn, 'info'), new Response(JSON.stringify(info))); } catch { /* Storage may be full. */ }
   return info;
 }
 
@@ -142,8 +154,10 @@ export function lookupEdition(input) {
 export async function cachedCover(input) {
   const isbn = isbn13(input);
   if (!isbn) return null;
-  const cache = await opening();
-  const oldCache = await opening('bwise-editions-v1');
-  const response = await cache?.match(path(isbn, 'cover')) || await oldCache?.match(path(isbn, 'cover'));
-  return response && URL.createObjectURL(await response.blob());
+  for (const name of [cacheName, 'bwise-editions-v2', 'bwise-editions-v1']) {
+    const cache = await opening(name);
+    const response = await cache?.match(path(isbn, 'cover'));
+    if (response) return URL.createObjectURL(await response.blob());
+  }
+  return null;
 }
