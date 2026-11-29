@@ -1,4 +1,5 @@
 import { catalogCategories } from '../genres';
+import { mergeEditionTags } from '../editionFields';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { getItemStrict } from './storage';
@@ -18,6 +19,10 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 function normalizePayload(value) {
   const source = value && typeof value === 'object' ? value : {};
   const config = { ...clone(EMPTY_INITIAL_DATA.config), ...source.config };
+  config.locations = [...new Set([
+    ...EMPTY_INITIAL_DATA.config.locations,
+    ...(Array.isArray(config.locations) ? config.locations : []).filter(location => typeof location === 'string' && !/^R\d+\/\d+$/i.test(location.trim()))
+  ])];
   if (!config.genreCatalogVersion) {
     config.categories = [...new Set([...(config.categories || []), ...catalogCategories])];
     config.genreCatalogVersion = 1;
@@ -257,6 +262,25 @@ function rebuildPeople(payload) {
     });
   });
 
+  for (const book of payload.books) {
+    const lender = peopleByName.get(String(book.lender || '').trim().toLowerCase());
+    if (!lender) continue;
+    const returned = Boolean(book.lenderReturnedAt);
+    lender.records.push({
+      id: 'lender-' + book.id,
+      bookId: book.id,
+      librarySnapshot: true,
+      loanDirection: 'inbound',
+      title: book.title,
+      author: book.author,
+      category: book.category,
+      amount: book.amount,
+      personStatus: returned ? 'Returned' : 'Borrowed',
+      eventDate: book.lenderReturnedAt || book.bookInDate,
+      currentStatus: returned ? 'RETURNED' : 'BORROWED'
+    });
+  }
+
   payload.people = Array.from(peopleByName.values());
   return payload;
 }
@@ -296,7 +320,7 @@ async function mutateLocalNow(method, args = []) {
       if (index >= 0) {
         const previous = payload.books[index];
         const merged = { ...previous, ...book };
-        const trackedFields = ['currentStatus', 'readingStatus', 'location', 'person', 'personStatus', 'promiseReturnDate'];
+        const trackedFields = ['currentStatus', 'readingStatus', 'location', 'person', 'personStatus', 'promiseReturnDate', 'lender', 'lenderReturnedAt'];
         const changed = trackedFields.some(field =>
           String(previous[field] || '') !== String(merged[field] || '')
         );
@@ -313,6 +337,7 @@ async function mutateLocalNow(method, args = []) {
             journeyId: nextId('journey'),
             changeDate: merged.eventDate || today,
             newStatus: merged.currentStatus || previous.currentStatus || 'Status Updated',
+            lender: merged.lender || '',
             readingStatus: merged.readingStatus || '',
             location: merged.location || 'At Home',
             person: merged.person || '',
@@ -402,6 +427,11 @@ async function mutateLocalNow(method, args = []) {
               category: item.category || existing.category || 'Literature',
               language: item.language || existing.language || 'English',
               amount: Number(item.amount) || 0,
+              isbn: item.isbn || existing.isbn,
+              coverData: item.coverData || existing.coverData,
+              coverSource: item.coverSource || existing.coverSource,
+              pageCount: item.pageCount || existing.pageCount,
+              tags: item.tags || existing.tags,
               initialStatus: item.initialStatus || 'Purchased',
               currentStatus: item.currentStatus || 'COLLECTED',
               readingStatus: 'UNREAD',
@@ -421,6 +451,11 @@ async function mutateLocalNow(method, args = []) {
             category: item.category || 'Literature',
             language: item.language || 'English',
             amount: Number(item.amount) || 0,
+            isbn: item.isbn,
+            coverData: item.coverData,
+            coverSource: item.coverSource,
+            pageCount: item.pageCount,
+            tags: item.tags,
             initialStatus: item.initialStatus || 'Purchased',
             currentStatus: item.currentStatus || 'COLLECTED',
             readingStatus: 'UNREAD',
@@ -467,7 +502,8 @@ async function mutateLocalNow(method, args = []) {
         payload.books = payload.books.map(book => ({
           ...book,
           person: book.person === oldName ? saved.name : book.person,
-          prevPerson: book.prevPerson === oldName ? saved.name : book.prevPerson
+          prevPerson: book.prevPerson === oldName ? saved.name : book.prevPerson,
+        lender: book.lender === oldName ? saved.name : book.lender
         }));
       }
       break;
@@ -508,6 +544,16 @@ async function mutateLocalNow(method, args = []) {
 
     case 'saveReadingGoal': {
       const goal = args[0] || {};
+      if (goal.month != null) {
+        if (typeof goal.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(goal.month)) {
+          throw new Error('The reading-goal month is invalid.');
+        }
+        payload.config.monthlyReadingGoals = {
+          ...payload.config.monthlyReadingGoals,
+          [goal.month]: validateAnnualReadingGoal(goal.target)
+        };
+        break;
+      }
       const year = Number(goal.year);
       if (!Number.isInteger(year) || year < 2000 || year > 9999) {
         throw new Error('The reading-goal year is invalid.');
@@ -520,6 +566,7 @@ async function mutateLocalNow(method, args = []) {
       const backup = clone(payload);
       delete backup.status;
       delete backup.offline;
+      if (value === 'json') return JSON.stringify({ format: 'BWISE_FULL_BACKUP_V1', payload: backup }, null, 2);
       return [
         'BWISE_FULL_BACKUP_V1,1',
         `payload_json,"${JSON.stringify(backup).replace(/"/g, '""')}"`
@@ -530,6 +577,7 @@ async function mutateLocalNow(method, args = []) {
       const book = payload.books.find(item => item.id === value.id);
       if (!book || book.isbn !== value.isbn || book.coverData) return clone(payload);
       book.coverData = value.coverData;
+      book.coverSource = 'isbn';
       break;
     }
 
@@ -540,7 +588,12 @@ async function mutateLocalNow(method, args = []) {
         if (!book.language && value.info.language) book.language = value.info.language;
         if (!book.category && payload.config.categories.includes(value.info.category)) book.category = value.info.category;
         if (book.amount == null && value.info.amount != null) book.amount = value.info.amount;
-        if (!book.coverData && value.info.coverData) book.coverData = value.info.coverData;
+        if (!book.pageCount && value.info.pageCount) book.pageCount = value.info.pageCount;
+        if (value.info.tags?.length) book.tags = mergeEditionTags(book.tags, value.info.tags);
+        if (!book.coverData && value.info.coverData) {
+          book.coverData = value.info.coverData;
+          book.coverSource = 'isbn';
+        }
         if (book.title === book.isbn) book.title = value.info.title;
         if ((!book.author || book.author === 'Unknown') && value.info.author) book.author = value.info.author;
       }

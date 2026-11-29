@@ -7,7 +7,8 @@ import brandIcon from './assets/brand-icon.png?inline';
 import { libraryPremium } from './native/premium';
 import PremiumFlow from './components/PremiumFlow';
 import { isNative } from './native/storage';
-import { hideNativeSplash } from './native/init';
+import FirstRunSetup from './components/FirstRunSetup';
+import { hideNativeSplash, setLightNavigationBackground } from './native/init';
 import { scheduleDueDateNotifications } from './native/dueNotifications';
 import { saveAndShareBlob, isShareCancel } from './native/files';
 import { getLocalDateKey, formatDisplayDate, getStatusBadgeStyle, displayStatus, EMPTY_INITIAL_DATA } from './utils';
@@ -17,7 +18,7 @@ import { useTranslation } from './i18n/useTranslation';
 import BrandingFooter from './components/BrandingFooter';
 import { getLocalPayload, mutateLocal } from './native/localDb';
 import { lookupEdition } from './bookMetadata';
-import { catalogFile } from './catalogExport';
+import ReportsPage from './components/ReportsPage';
 import ShelfCheck from './components/ShelfCheck';
 import ReadingYear from './components/ReadingYear';
 import BookFilterStrip from './components/BookFilterStrip';
@@ -43,8 +44,10 @@ export default function App() {
   const shelfReturn = useRef('');
   const authorNames = useMemo(() => [...new Set([...(appData.books || []), ...(appData.wishlist || [])]
     .map(item => item.author?.trim()).filter(name => name && name !== 'Unknown'))].sort(), [appData.books, appData.wishlist]);
+  const bookReturn = useRef('');
   function leaveBookDetails() {
-    setActiveTab(shelfReturn.current ? 'shelfCheck' : 'books');
+    setActiveTab(shelfReturn.current ? 'shelfCheck' : bookReturn.current || 'books');
+    bookReturn.current = '';
   }
   const pendingEditions = (appData.books || []).filter(book => book.metadataStatus === 'pending').length;
   useEffect(() => {
@@ -72,12 +75,20 @@ export default function App() {
     return () => { stopped = true; clearTimeout(timer); window.removeEventListener('online', fillPending); };
   }, [pendingEditions]);
   const [bootSplash, setBootSplash] = useState(true);
+  const [setup, setSetup] = useState('');
+  const finishSetup = () => {
+    localStorage.setItem('bwise-first-run-complete', '1');
+    setSetup('');
+  };
   const handleLanguageChange = (lang) => { persistLanguage(lang); };
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [loadingState, setLoadingState] = useState({ text: 'Loading data...', visible: true, isSuccess: false });
   const [activeTab, setActiveTab] = useState('home');
-  useEffect(() => { if (activeTab !== 'shelfCheck' && activeTab !== 'bookDetail') shelfReturn.current = ''; }, [activeTab]);
+  useEffect(() => {
+    if (activeTab !== 'bookDetail') bookReturn.current = '';
+    if (activeTab !== 'shelfCheck' && activeTab !== 'bookDetail') shelfReturn.current = '';
+  }, [activeTab]);
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [selectedBook, setSelectedBook] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -194,6 +205,11 @@ export default function App() {
     try {
       const payload = await libraryApi.getPayload();
       setAppData(payload);
+      if (isNative() && !localStorage.getItem('bwise-first-run-complete')) {
+        const hasLibrary = ['books', 'people', 'wishlist', 'readingCompletions'].some(key => payload[key]?.length);
+        if (hasLibrary) localStorage.setItem('bwise-first-run-complete', '1');
+        else setSetup(localStorage.getItem('bwise-display-language') ? 'permissions' : 'language');
+      }
       setBootSplash(false);
       triggerStatus(payload.recoveryNotice ? t(`legacy.${payload.recoveryNotice}`) : 'Local data ready', true);
     } catch (error) {
@@ -235,9 +251,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (bootSplash || setup) return;
     // Keep due-date reminders aligned with the local library after startup and every data update.
     scheduleDueDateNotifications(appData).catch(error => console.warn('[notifications] scheduling failed', error));
-  }, [appData.books, appData.people]);
+  }, [appData.books, appData.people, bootSplash, setup]);
 
   const toggleBookFilter = (key, value) => {
     setBookFilters(previous => {
@@ -347,7 +364,7 @@ export default function App() {
         if (rSt === 'WISHLISTED') wishC++;
         if (cSt === 'LENT' || cSt === 'OUT' || loc === 'TO PERSON' || b.person) {
           lentC++;
-        } else {
+        } else if (cSt !== 'RETURNED') {
           withMeC++;
         }
       });
@@ -372,7 +389,7 @@ export default function App() {
 
       if (cSt === 'LENT' || cSt === 'OUT' || loc === 'TO PERSON' || b.person) {
         lentCount++;
-      } else if (cSt !== 'LOST' && cSt !== 'DAMAGED') {
+      } else if (!['LOST', 'DAMAGED', 'RETURNED'].includes(cSt)) {
         withMeCount++;
       }
     });
@@ -522,8 +539,8 @@ export default function App() {
     setDrawerOpen(false);
     triggerStatus(t('export.backupPreparing'), false, true);
     try {
-      const csv = await libraryApi.exportFullBackup();
-      await saveAndShareBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `Library_Backup_${getLocalDateKey()}.csv`, shareTitle);
+      const json = await libraryApi.exportFullBackup('json');
+      await saveAndShareBlob(new Blob([json], { type: 'application/json' }), `Library_Backup_${getLocalDateKey()}.json`, shareTitle);
       triggerStatus(t('export.backupDone'), true);
     } catch (error) {
       if (!isShareCancel(error)) triggerStatus(t('export.backupFailed', { error: error.message }), false);
@@ -581,7 +598,7 @@ export default function App() {
       if (!b) return false;
       const searchHaystack = [
         b.title, b.author, categoryLabel(b.category), b.category, b.language,
-        b.currentStatus, b.location, b.person, b.notes, b.isbn, ...(b.tags || [])
+        b.currentStatus, b.location, displayValue(b.location), b.person, b.lender, b.notes, b.isbn, ...(b.tags || [])
       ].map(val => val || '').join(' ').toLowerCase();
 
       if (q && !searchHaystack.includes(q)) return false;
@@ -637,9 +654,19 @@ export default function App() {
     return status.includes('NOT IN POSSESSION') || !status.includes('IN POSSESSION');
   }).length;
 
+  useEffect(() => {
+    setLightNavigationBackground(
+      !bootSplash && splashMinElapsed &&
+      Boolean(setup || (premiumScreen && premiumScreen !== 'prompt') || bookModal || openBookFilter)
+    );
+  }, [setup, premiumScreen, bookModal, openBookFilter, bootSplash, splashMinElapsed]);
+
   // ---- Android hardware back button: close overlays -> go up one screen -> home -> exit ----
   const backRef = useRef(null);
   backRef.current = () => {
+    if (setup) return true;
+    const coverPreview = document.querySelector('dialog[data-cover-preview][open]');
+    if (coverPreview) { coverPreview.close(); return true; }
     if (premiumScreen) { setPremiumScreen(null); return true; }
     if (openBookFilter) { setOpenBookFilter(null); return true; }
     if (restoreConfirmFile) { setRestoreConfirmFile(null); return true; }
@@ -691,13 +718,18 @@ export default function App() {
         <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8" style={{ background: 'linear-gradient(145deg, #123D3B 0%, #047372 52%, #0A5550 100%)' }}>
           <img src="/horizontal-logo.png" alt={t('legacy.B-wise Library')} className="w-full max-w-[300px] max-h-[120px] object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
           <p className="mt-5 text-white/85 text-xs font-semibold tracking-[0.22em] uppercase">{t('legacy.Your library. Always with you.')}</p>
-          <div className="absolute bottom-10 text-white/65 text-[10px] tracking-widest uppercase">{t('legacy.B-wise Library')}</div>
+          <div className="absolute bottom-[calc(2.5rem+var(--safe-bottom))] text-white/65 text-[10px] tracking-widest uppercase">{t('legacy.B-wise Library')}</div>
         </div>
       )}
 
+      {!bootSplash && splashMinElapsed && setup && <FirstRunSetup step={setup} onFinish={finishSetup} onChooseLanguage={code => {
+        handleLanguageChange(code);
+        setSetup('permissions');
+      }} />}
+
       {/* Status Toast: Bottom Notification Pill with High Contrast Badging */}
       {loadingState.visible && (
-        <div className="fixed bottom-20 left-0 right-0 z-50 flex justify-center pointer-events-none transition-all animate-bounce-short">
+        <div className="fixed bottom-[calc(5rem+var(--safe-bottom))] left-0 right-0 z-50 flex justify-center pointer-events-none transition-all animate-bounce-short">
           <span className={`px-4 py-1.5 rounded-full text-xs font-bold tracking-wide shadow-2xl border flex items-center ${
             loadingState.isSuccess
               ? 'bg-emerald-800 text-emerald-100 border-emerald-500'
@@ -733,15 +765,7 @@ export default function App() {
         onCloudBackup={() => { setDrawerOpen(false); setPremiumScreen('cloud'); }}
         profile={{...premiumState, name: accountUser?.displayName || premiumState.name, photo: accountUser?.photoURL || premiumState.photo}}
         onShelfCheck={() => { setDrawerOpen(false); setActiveTab('shelfCheck'); }}
-        onReadingYear={() => { setDrawerOpen(false); setActiveTab('readingYear'); }}
-        onCatalog={async format => {
-          setDrawerOpen(false);
-          try {
-            await saveAndShareBlob(catalogFile(appData.books || [], format), 'B-wise Catalog.' + format, t('meta.export'));
-          } catch (error) {
-            if (!isShareCancel(error)) triggerStatus(t('export.failed', { error: error.message }), false);
-          }
-        }}
+        onReports={() => { setDrawerOpen(false); setActiveTab('reports'); }}
         onExportBackup={() => handleExportFullBackup(t('export.backup'))}
         onRestoreClick={() => { if (backupFileInputRef.current) { backupFileInputRef.current.value = ''; backupFileInputRef.current.click(); } }}
         onAccount={() => { setDrawerOpen(false); setAccountModal(true); }}
@@ -749,7 +773,7 @@ export default function App() {
       />
       <PremiumFlow key={premiumScreen ? 'open' : 'closed'} screen={premiumScreen} onScreen={setPremiumScreen}
         state={premiumState} onState={setPremiumState} onRestored={setAppData} />
-      <input type="file" accept="*/*,.csv,text/csv,application/csv,application/vnd.ms-excel,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('legacy.Select library backup CSV')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
+      <input type="file" accept="*/*,.json,.csv,application/json,text/csv,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('year.import')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
 
       {accountModal && (
         <AccountModal
@@ -762,13 +786,12 @@ export default function App() {
         />
       )}
 
-      <div className="flex-1 flex flex-col pt-[60px] pb-28">
+      <div className="app-content flex flex-1 flex-col">
 
         {/* HEADER: Fixed Top Strip Fully Flush with Top Edge (Zero Gap) */}
         <header
           id="appHeader"
-          className="fixed left-0 right-0 max-w-xl mx-auto bg-forest h-[60px] px-3 flex items-center justify-between text-white z-40 space-x-3 border-0 shadow-[0_4px_20px_rgba(0,0,0,0.25)]"
-          style={{ top: 0, margin: 0, padding: '0 12px', border: 0, backgroundColor: '#1E3535' }}
+          className="fixed inset-x-0 top-0 z-40 flex items-center justify-between space-x-3 text-white shadow-[0_4px_20px_rgba(0,0,0,0.25)]"
         >
           <div className="flex-1 relative">
             <div className="relative rounded-full transition-all duration-200 p-[1px] group focus-within:p-[1.5px]"
@@ -884,7 +907,7 @@ export default function App() {
         </header>
 
         {alertsOpen && (
-          <div className="fixed top-[58px] right-2 z-[60] w-[min(340px,calc(100vw-16px))] rounded-xl border border-sand/60 bg-white text-charcoal shadow-2xl overflow-hidden">
+          <div className="fixed top-[calc(60px+var(--safe-top))] right-[max(8px,var(--safe-right))] z-[60] w-[min(340px,calc(100vw-16px))] rounded-xl border border-sand/60 bg-white text-charcoal shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-3 py-2 bg-forest text-white">
               <h3 className="text-xs font-black uppercase tracking-wide">{t('legacy.Notifications')}</h3>
               <button onClick={() => setAlertsOpen(false)} aria-label={t('legacy.Close notifications')}><i className="fa-solid fa-xmark"></i></button>
@@ -923,7 +946,7 @@ export default function App() {
         )}
 
         {/* DARK GRADIENT TOP KPI CARD (Dynamic Titles per Active Screen) */}
-        {activeTab !== 'shelfCheck' && activeTab !== 'readingYear' && activeTab !== 'personDetail' && activeTab !== 'bookDetail' && (
+        {activeTab !== 'reports' && activeTab !== 'shelfCheck' && activeTab !== 'readingYear' && activeTab !== 'personDetail' && activeTab !== 'bookDetail' && (
           <div
             className="mt-3 mx-3.5 shadow-[0_4px_16px_rgba(4,115,114,0.35)] border border-white/15 rounded-2xl grid grid-cols-5 divide-x divide-white/10 text-center py-3 text-white flex-none"
             style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
@@ -974,8 +997,14 @@ export default function App() {
 
           {activeTab === 'shelfCheck' && <ShelfCheck previousQuery={shelfReturn.current} onOpen={(book, query) => {
             shelfReturn.current = query; setSelectedBook(book); setActiveTab('bookDetail');
-          }} books={appData.books || []} onAdd={book => setBookModal({isNew: true, book})} />}
-          {activeTab === 'readingYear' && <><ReadingYear books={appData.books || []} completions={appData.readingCompletions || []} readingGoal={appData.config.readingGoal} onSaveGoal={handleSaveReadingGoal} /><BrandingFooter onCallDeveloper={() => handleDirectDial('917218838122')} /></>}
+          }} books={appData.books || []} onAdd={book => setBookModal({isNew: true, book, skipInitialLookup: true})} />}
+          {activeTab === 'reports' && <ReportsPage books={appData.books || []} people={appData.people || []} wishlist={appData.wishlist || []}
+            onExport={(report, title) => handleExportPdf('library-report', 'B-wise-' + report + '.pdf', title)} />}
+          {activeTab === 'readingYear' && <><ReadingYear books={appData.books || []} completions={appData.readingCompletions || []} readingGoal={appData.config.readingGoal}
+            monthlyReadingGoals={appData.config.monthlyReadingGoals} onSaveGoal={handleSaveReadingGoal}
+            onOpenBook={book => { bookReturn.current = 'readingYear'; setSelectedBook(book); setActiveTab('bookDetail'); }}
+            onOpenBooks={(field, value) => { setSearchQuery(''); setBookFilters({ [field]: [value] }); setActiveTab('books'); }}
+            onOpenWishlist={() => { setSearchQuery(''); setWishlistFilter('ALL'); setActiveTab('wishlist'); }} /><BrandingFooter onCallDeveloper={() => handleDirectDial('917218838122')} /></>}
 
           {/* TAB 1: HOME (CONNECTS FILTERS & SEARCH DIRECTLY TO SUMMARY TABLES) */}
           {activeTab === 'home' && (
@@ -1169,36 +1198,37 @@ export default function App() {
                 return (
                   <>
                     {/* Status Capsule Filter Bar: ALL, Not In Possession, In Possession */}
-                    <div className="bg-white p-2 rounded-xl border border-sand/50 shadow-sm flex items-center space-x-1.5 overflow-x-auto hide-scrollbar">
+                    <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar">
+                      <i aria-hidden="true" className="fa-solid fa-filter shrink-0 px-1 text-forest" />
                       <button
                         onClick={() => setWishlistFilter('ALL')}
                         className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase transition-all tracking-wide flex-none ${
                           wishlistFilter === 'ALL'
                             ? 'bg-forest text-alabaster shadow-xs scale-102'
-                            : 'bg-alabaster text-stone-600 hover:bg-sand/30 border border-sand/40'
+                            : 'border border-slate-700 bg-white text-slate-800 hover:bg-slate-100'
                         }`}
                       >
-                        {t('counts.all', { count: formatKpiNumber(allCombinedWishlist.length) })}
+                        {t('wishlist.filterAll')}<span className="ml-1 rounded bg-black px-1.5 py-0.5 text-white">{formatKpiNumber(allCombinedWishlist.length)}</span>
                       </button>
                       <button
                         onClick={() => setWishlistFilter('NOT_IN_POSSESSION')}
                         className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase transition-all tracking-wide flex-none ${
                           wishlistFilter === 'NOT_IN_POSSESSION'
                             ? 'bg-purple-900 text-white shadow-xs scale-102'
-                            : 'bg-alabaster text-stone-600 hover:bg-sand/30 border border-sand/40'
+                            : 'border border-slate-700 bg-white text-slate-800 hover:bg-slate-100'
                         }`}
                       >
-                        {t('counts.notOwned', { count: formatKpiNumber(notInPossessionCount) })}
+                        {t('wishlist.filterNotOwned')}<span className="ml-1 rounded bg-black px-1.5 py-0.5 text-white">{formatKpiNumber(notInPossessionCount)}</span>
                       </button>
                       <button
                         onClick={() => setWishlistFilter('IN_POSSESSION')}
                         className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase transition-all tracking-wide flex-none ${
                           wishlistFilter === 'IN_POSSESSION'
                             ? 'bg-emerald-800 text-white shadow-xs scale-102'
-                            : 'bg-alabaster text-stone-600 hover:bg-sand/30 border border-sand/40'
+                            : 'border border-slate-700 bg-white text-slate-800 hover:bg-slate-100'
                         }`}
                       >
-                        {t('counts.owned', { count: formatKpiNumber(inPossessionCount) })}
+                        {t('wishlist.filterOwned')}<span className="ml-1 rounded bg-black px-1.5 py-0.5 text-white">{formatKpiNumber(inPossessionCount)}</span>
                       </button>
                     </div>
 
@@ -1226,8 +1256,8 @@ export default function App() {
                           <thead className="bg-moss text-white uppercase font-bold text-[9px] tracking-wider">
                             <tr>
                               <th className="px-3 py-2 w-[52%]">{t('legacy.Book Title & Author')}</th>
-                              <th className="px-2 py-2 w-[30%]">{t('legacy.Genre & Lang')}</th>
-                              <th className="px-2 py-2 text-right w-[18%]">{t('legacy.Available')}</th>
+                              <th className="px-2 py-2 text-center w-[30%]">{t('legacy.Genre & Lang')}</th>
+                              <th className="px-2 py-2 text-center w-[18%]">{t('legacy.Available')}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-sand/30 font-medium text-charcoal">
@@ -1273,18 +1303,18 @@ export default function App() {
                                         </button>
                                       </p>
                                     </td>
-                                    <td className="px-2 py-2 text-[10px]">
+                                    <td className="px-2 py-2 text-center text-[10px]">
                                       <button
                                         data-pdf-text
                                         onClick={(e) => handleOpenTagView('category', w.category, e)}
-                                        className="font-bold text-forest block truncate max-w-fit hover:underline hover:text-ochre"
+                                        className="mx-auto block max-w-full truncate font-bold text-forest hover:underline hover:text-ochre"
                                         title={`${t('legacy.Filter category:')} ${categoryLabel(w.category)}`}
                                       >
                                         {categoryLabel(w.category) || t('legacy.General')}
                                       </button>
                                       <span className="text-[9px] text-stone-500 mt-0.5 block truncate">{displayValue(w.language) || t('legacy.English')}</span>
                                     </td>
-                                    <td className="px-2 py-2 text-right">
+                                    <td className="px-2 py-2 text-center">
                                       <span className={`text-[9.5px] font-black uppercase tracking-wider ${isAvailable ? 'text-emerald-700' : 'text-purple-700'}`}>
                                         {isAvailable ? t('legacy.Yes') : t('legacy.No')}
                                       </span>
@@ -1340,9 +1370,9 @@ export default function App() {
                   <table className="w-full text-left text-[11px] table-fixed">
                     <thead className="bg-moss text-white uppercase font-bold text-[9px] tracking-wider">
                       <tr>
-                        <th className="px-3 py-2 w-[55%]">{t('legacy.Reader Name')}</th>
-                        <th className="px-2 py-2 text-center w-[25%]">{t('legacy.Books')}</th>
-                        <th className="px-2 py-2 text-right no-print w-[20%]">{t('legacy.Action')}</th>
+                        <th className="px-3 py-2">{t('legacy.Reader Name')}</th>
+                        <th className="w-[5.25rem] px-2 py-2 text-center">{t('legacy.Books')}</th>
+                        <th className="w-[6.75rem] px-2 py-2 text-right no-print">{t('legacy.Action')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-sand/30 font-medium text-charcoal">
@@ -1371,43 +1401,36 @@ export default function App() {
                           const holdingCount = (p.records || []).filter(r => String(r.personStatus || '').toUpperCase() === 'HOLDING').length;
 
                           return (
-                            <tr key={p.name} className="hover:bg-sand/10 transition-colors">
-                              <td className="px-3 py-2.5 cursor-pointer" onClick={() => { setSelectedPerson(p); setActiveTab('personDetail'); }}>
-                                <p className="font-extrabold text-xs text-charcoal truncate">{p.name}</p>
+                            <tr key={p.name} className="hover:bg-sand/10 transition-colors" onClick={() => { setSelectedPerson(p); setActiveTab('personDetail'); }}>
+                              <td className="px-3 py-2.5">
+                                <button type="button" className="block w-full truncate text-left font-extrabold text-xs text-charcoal">{p.name}</button>
                                 <p className="text-[9px] text-stone-500 truncate">{p.phone || t('legacy.No mobile')} • {p.address || t('legacy.No address')}</p>
                               </td>
                               <td className="px-2 py-2.5 text-center">
-                                <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${holdingCount > 0 ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-stone-100 text-stone-700'}`}>
+                                <span className={`whitespace-nowrap text-[9px] font-black px-2 py-0.5 rounded-full ${holdingCount > 0 ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-stone-100 text-stone-700'}`}>
                                   {t(totalBooksCount === 1 ? 'counts.book' : 'counts.books', { count: formatKpiNumber(totalBooksCount) })}
                                 </span>
                               </td>
                               <td className="px-2 py-2.5 text-right no-print">
-                                <div className="flex items-center justify-end space-x-1.5">
+                                <div className="flex items-center justify-end gap-1" onClick={event => event.stopPropagation()}>
                                   {p.phone && (
-                                    <button onClick={() => handleDirectDial(p.phone)} className="w-7 h-7 flex items-center justify-center text-emerald-700 text-xs active:scale-90" title={t('legacy.Call')}>
+                                    <button onClick={() => handleDirectDial(p.phone)} className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-emerald-100 text-xs text-emerald-700 active:scale-90" title={t('legacy.Call')}>
                                       <i className="fa-solid fa-phone"></i>
                                     </button>
                                   )}
                                   <button
                                     onClick={() => setPersonModal({ isNew: false, person: p })}
-                                    className="w-7 h-7 flex items-center justify-center text-forest text-xs active:scale-90"
+                                    className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-teal-100 text-xs text-forest active:scale-90"
                                     title={t('legacy.Edit reader profile')}
                                   >
                                     <i className="fa-solid fa-pen"></i>
                                   </button>
                                   <button
                                     onClick={() => handleDeletePerson(p.name)}
-                                    className="w-7 h-7 flex items-center justify-center text-rose-700 text-xs active:scale-90"
+                                    className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-rose-100 text-xs text-rose-700 active:scale-90"
                                     title={t('legacy.Delete reader')}
                                   >
                                     <i className="fa-solid fa-trash"></i>
-                                  </button>
-                                  <button
-                                    onClick={() => { setSelectedPerson(p); setActiveTab('personDetail'); }}
-                                    className="w-7 h-7 flex items-center justify-center text-forest text-xs active:scale-90"
-                                    title={t('legacy.View Reader Ledger')}
-                                  >
-                                    <i className="fa-solid fa-eye"></i>
                                   </button>
                                 </div>
                               </td>
@@ -1429,6 +1452,7 @@ export default function App() {
               person={(appData.people || []).find(p => p.name === selectedPerson.name) || selectedPerson}
               allBooks={appData.books}
               onBack={() => setActiveTab('persons')}
+              onEditPerson={person => setPersonModal({ isNew: false, person })}
               onOpenBookJourney={(book) => { setSelectedBook(book); setActiveTab('bookDetail'); }}
               onEditBook={(book) => setBookModal({ isNew: false, book })}
               onSendReminder={(book, sendAll) => {
@@ -1566,7 +1590,6 @@ export default function App() {
             <BookJourneyPage
               onUpdated={setAppData}
               book={(appData.books || []).find(b => b.id === selectedBook.id) || selectedBook}
-              onBack={leaveBookDetails}
               onEditDetails={() => setBookModal({ isNew: false, book: (appData.books || []).find(b => b.id === selectedBook.id) || selectedBook })}
               onEditStatus={() => setStatusModal({ book: (appData.books || []).find(b => b.id === selectedBook.id) || selectedBook })}
               onNavigateToPerson={(personName) => {
@@ -1587,104 +1610,41 @@ export default function App() {
         </div>
       </div>
 
-      {/* DARK BOTTOM NAVIGATION BAR WITH ENLARGED CENTER PLUS FAB */}
-      <nav className="floating-library-nav fixed inset-x-3 max-w-xl mx-auto rounded-3xl text-alabaster h-[64px] flex items-center justify-around z-40 px-2 shadow-[0_-4px_20px_rgba(0,0,0,0.25)]">
-        {/* Helper style object for the dark-to-white gradient icon */}
-        {(() => {
-          const activeIconGradient = {
-            background: 'linear-gradient(180deg, #FFFFFF 0%, #38D0C9 40%, #047372 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.4))'
-          };
-
-          return (
-            <>
-              <button
-                onClick={() => setActiveTab('home')}
-                className={`flex flex-col items-center justify-center flex-1 py-1 transition-all ${
-                  activeTab === 'home' ? 'scale-110' : 'hover:opacity-100 opacity-70'
-                }`}
-              >
-                <i
-                  className="fa-solid fa-house text-xl"
-                  style={activeTab === 'home' ? activeIconGradient : { color: '#D4C1A3' }}
-                ></i>
-                <span className={`text-[9px] mt-0.5 tracking-wide ${activeTab === 'home' ? 'text-white font-black' : 'text-sand/80 font-medium'}`}>
-                  {t('legacy.Home')}
-                </span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('books')}
-                className={`flex flex-col items-center justify-center flex-1 mr-4 py-1 transition-all ${
-                  activeTab === 'books' ? 'scale-110' : 'hover:opacity-100 opacity-70'
-                }`}
-              >
-                <i
-                  className="fa-solid fa-book-bookmark text-xl"
-                  style={activeTab === 'books' ? activeIconGradient : { color: '#D4C1A3' }}
-                ></i>
-                <span className={`text-[9px] mt-0.5 tracking-wide ${activeTab === 'books' ? 'text-white font-black' : 'text-sand/80 font-medium'}`}>
-                  {t('legacy.Books')}
-                </span>
-              </button>
-
-              {/* OVERLAPPING LARGE FLOATING '+' BUTTON WITH GRADIENT FILL & NO RING */}
-              <div className="absolute left-1/2 -translate-x-1/2 -top-6">
-                <button
-                  onClick={() => setBookModal({ isNew: true, book: {} })}
-                  className="w-[62px] h-[62px] rounded-full text-white shadow-xl border-[4px] border-[#F4F1EA] flex items-center justify-center active:scale-90 transition-transform"
-                  style={{ background: 'linear-gradient(135deg, #047372 0%, #38D0C9 100%)' }}
-                  title={t('legacy.New Entry')}
-                >
-                  <span aria-hidden="true" className="nav-flip"><i className="fa-solid fa-plus" /><img src="/brand-white.png" alt="" /></span>
-                </button>
-              </div>
-
-              <button
-                onClick={() => setActiveTab('persons')}
-                className={`flex flex-col items-center justify-center flex-1 ml-4 py-1 transition-all ${
-                  (activeTab === 'persons' || activeTab === 'personDetail') ? 'scale-110' : 'hover:opacity-100 opacity-70'
-                }`}
-              >
-                <i
-                  className="fa-solid fa-users text-xl"
-                  style={(activeTab === 'persons' || activeTab === 'personDetail') ? activeIconGradient : { color: '#D4C1A3' }}
-                ></i>
-                <span className={`text-[9px] mt-0.5 tracking-wide ${(activeTab === 'persons' || activeTab === 'personDetail') ? 'text-white font-black' : 'text-sand/80 font-medium'}`}>
-                  {t('legacy.Persons')}
-                </span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('wishlist')}
-                className={`flex flex-col items-center justify-center flex-1 py-1 transition-all ${
-                  activeTab === 'wishlist' ? 'scale-110' : 'hover:opacity-100 opacity-70'
-                }`}
-              >
-                <i
-                  className="fa-solid fa-bookmark text-xl"
-                  style={activeTab === 'wishlist' ? activeIconGradient : { color: '#D4C1A3' }}
-                ></i>
-                <span className={`text-[9px] mt-0.5 tracking-wide ${activeTab === 'wishlist' ? 'text-white font-black' : 'text-sand/80 font-medium'}`}>
-                  {t('legacy.Wishlist')}
-                </span>
-              </button>
-
-
-            </>
-          );
-        })()}
+      <div className="system-footer-fill" />
+      <nav aria-label={t('nav.primary')} className="floating-library-nav fixed z-40 mx-auto flex max-w-xl items-center gap-2">
+        <div className="grid h-14 min-w-0 flex-1 grid-cols-5 items-stretch rounded-full bg-[#183531] p-1 text-white shadow-lg">
+          {[
+            ['home', 'house', 'legacy.Home'],
+            ['books', 'book-bookmark', 'legacy.Books'],
+            ['persons', 'users', 'legacy.Persons'],
+            ['wishlist', 'bookmark', 'legacy.Wishlist'],
+            ['readingYear', 'clock-rotate-left', 'nav.history'],
+          ].map(([tab, icon, label]) => {
+            const selected = activeTab === tab || (tab === 'persons' && activeTab === 'personDetail') ||
+              (tab === 'books' && ['bookDetail', 'tagView'].includes(activeTab));
+            return <button type="button" key={tab} aria-current={selected ? 'page' : undefined} onClick={() => setActiveTab(tab)}
+              className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-full ${selected ? 'bg-teal-400/[.16] font-bold text-teal-100' : 'text-white/85'}`}>
+              <i aria-hidden="true" className={`fa-solid fa-${icon} text-[18px]`} />
+              <span className="whitespace-nowrap text-[10px] leading-none">{t(label)}</span>
+            </button>;
+          })}
+        </div>
+        <button type="button" onClick={() => setBookModal({ isNew: true, book: {} })} aria-label={t('legacy.New Entry')}
+          className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#14B8A6] to-[#0F766E] text-2xl text-white shadow-lg active:scale-95">
+          <i aria-hidden="true" className="fa-solid fa-plus" />
+        </button>
       </nav>
 
       {/* MID-CENTER MODALS WITH EXPLICIT FEEDBACK */}
       {bookModal && (
         <BookDetailsModal
           authors={authorNames}
+          people={appData.people}
           isNew={bookModal.isNew}
           initial={bookModal.book}
+          skipInitialLookup={bookModal.skipInitialLookup}
           config={appData.config}
+          onAddReader={() => setPersonModal({ isNew: true, person: {} })}
           onClose={() => setBookModal(null)}
           onSuccess={(payload) => {
             setBookModal(null);
@@ -1714,10 +1674,14 @@ export default function App() {
           isNew={personModal.isNew}
           initial={personModal.person}
           onClose={() => setPersonModal(null)}
-          onSuccess={(payload) => {
+          onSuccess={(payload, savedName) => {
             setPersonModal(null);
             if (payload) setAppData(payload);
             else fetchData();
+            if (!personModal.isNew && selectedPerson?.name === personModal.person.name) {
+              const updatedReader = payload?.people?.find(person => person.name === savedName);
+              if (updatedReader) setSelectedPerson(updatedReader);
+            }
             triggerStatus(personModal.isNew ? 'Reader added!' : 'Reader updated!', true);
           }}
         />

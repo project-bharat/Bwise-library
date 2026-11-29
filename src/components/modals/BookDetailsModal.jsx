@@ -1,4 +1,5 @@
 import { displayValue } from '../../i18n';
+import CoverPreview from '../CoverPreview';
 import { compactCover } from '../../coverImage';
 import { canScan, scanEdition } from '../../native/shelfScanner';
 import { categoryLabel } from '../../genres';
@@ -7,25 +8,39 @@ import { useTranslation } from '../../i18n/useTranslation';
 import { libraryApi } from '../../native/libraryApi';
 import { getLocalDateKey } from '../../utils';
 
+import { editionLanguages, mergeEditionTags } from '../../editionFields';
 import { lookupEdition } from '../../bookMetadata';
 import { isbn13 } from '../../isbn';
 
 // DIALOG 1: EDIT BOOK DETAILS (With Location Dropdown, Default Current_Status='My Collection')
-export default function BookDetailsModal({ authors = [], isNew, initial, config, onClose, onSuccess }) {
+export default function BookDetailsModal({ authors = [], people = [], isNew, initial, config, skipInitialLookup, onAddReader, onClose, onSuccess }) {
   const { t } = useTranslation();
   const [isbn, setIsbn] = useState(initial.isbn || '');
   const [rating, setRating] = useState(initial.rating || '');
-  const [tags, setTags] = useState((initial.tags || []).join(', '));
+  const [tags, setTags] = useState(initial.tags || []);
+  const [tagDraft, setTagDraft] = useState('');
+  const edited = useRef(new Set());
+  const edit = (field, setter) => event => {
+    edited.current.add(field);
+    setter(event.target.value);
+  };
+  const addTags = text => {
+    setTags(value => mergeEditionTags(value, text.split(',')));
+    setTagDraft('');
+  };
   const [feedback, setFeedback] = useState('');
   const lookupId = useRef(0);
   useEffect(() => () => { lookupId.current++; }, []);
-  const [coverData, setCover] = useState(initial.coverData || '');
+  const [cover, setCover] = useState({ data: initial.coverData || '', source: initial.coverSource || '', name: initial.coverName || '' });
+  const [preview, setPreview] = useState(false);
+  const fetchedCover = ['isbn', 'online'].includes(cover.source);
+  const [pageCount, setPageCount] = useState(initial.pageCount ?? '');
   const [coverBusy, setCoverBusy] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   async function scan() {
     setScanBusy(true);
     try {
-      const { isbn: scanned } = await scanEdition(t('shelf.scan'));
+      const { isbn: scanned } = await scanEdition(t('shelf.scan'), t('shelf.torch'));
       if (!scanned) return;
       const code = isbn13(scanned);
       if (!code) { setFeedback('invalid'); return; }
@@ -35,7 +50,7 @@ export default function BookDetailsModal({ authors = [], isNew, initial, config,
     finally { setScanBusy(false); }
   }
   useEffect(() => {
-    if (isNew && isbn13(initial.isbn) && !initial.title) lookup(initial.isbn);
+    if (isNew && !skipInitialLookup && isbn13(initial.isbn) && !initial.title) lookup(initial.isbn);
   }, []);
   async function lookup(code) {
     const id = ++lookupId.current;
@@ -44,12 +59,14 @@ export default function BookDetailsModal({ authors = [], isNew, initial, config,
       const result = await lookupEdition(code);
       if (lookupId.current !== id) return;
       if (result) {
-        if (result.language) setLanguage(value => value || result.language);
-        if (result.category && config.categories?.includes(result.category)) setCategory(value => value || result.category);
-        if (result.amount != null) setAmount(value => value === '' ? String(result.amount) : value);
-        if (result.coverData) setCover(value => value || result.coverData);
-        setTitle(value => value.trim() ? value : result.title);
-        setAuthor(value => value.trim() ? value : result.author);
+        if (editionLanguages.includes(result.language) && !edited.current.has('language')) setLanguage(value => value || result.language);
+        if (result.category && config.categories?.includes(result.category) && !edited.current.has('category')) setCategory(value => value || result.category);
+        if (result.amount != null && !edited.current.has('amount')) setAmount(value => value === '' ? String(result.amount) : value);
+        if (result.pageCount && !edited.current.has('pageCount')) setPageCount(value => value || result.pageCount);
+        if (result.tags?.length) setTags(value => mergeEditionTags(value, result.tags));
+        if (result.coverData) setCover(value => value.data ? value : { data: result.coverData, source: 'isbn', name: '' });
+        if (!edited.current.has('title')) setTitle(value => value.trim() ? value : result.title);
+        if (!edited.current.has('author')) setAuthor(value => value.trim() ? value : result.author);
       }
       setFeedback(result ? 'found' : 'missing');
     } catch {
@@ -62,16 +79,18 @@ export default function BookDetailsModal({ authors = [], isNew, initial, config,
   const [language, setLanguage] = useState(initial.language || '');
   const [amount, setAmount] = useState(initial.amount ?? '');
   const [initialStatus, setInitialStatus] = useState(initial.initialStatus || 'Purchased');
-  const [location, setLocation] = useState(initial.location || 'At Home');
+  const [lender, setLender] = useState(initial.lender || '');
+  const borrowedFromFriend = /^borrowed from friend$/i.test(initialStatus);
+  const [location, setLocation] = useState(initial.currentStatus === 'RETURNED' ? '' : initial.location || 'At Home');
   const [bookInDate, setBookInDate] = useState(initial.bookInDate || getLocalDateKey());
   const [notes, setNotes] = useState(initial.notes || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    const handleKeyDown = (e) => { if (e.key === 'Escape') onClose(); };
+    const handleKeyDown = (e) => { if (e.key === 'Escape' && !preview) onClose(); };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, preview]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -80,10 +99,13 @@ export default function BookDetailsModal({ authors = [], isNew, initial, config,
     setIsSubmitting(true);
     const payload = {
       ...initial,
-      coverData,
+      coverData: cover.data,
+      coverSource: cover.source,
+      coverName: cover.name,
+      pageCount: pageCount === '' ? null : Number(pageCount),
       isbn: isbn13(isbn),
       rating: rating ? Number(rating) : null,
-      tags: [...new Set(tags.split(',').map(tag => tag.trim()).filter(Boolean))],
+      tags: mergeEditionTags(tags, tagDraft.split(',')),
       id: isNew ? '' : initial.id,
       bookInDate: bookInDate,
       title: title.trim() || isbn13(isbn),
@@ -94,6 +116,7 @@ export default function BookDetailsModal({ authors = [], isNew, initial, config,
       language,
       amount: amount === '' ? null : Number(amount),
       initialStatus,
+      lender: borrowedFromFriend ? lender : '',
       location: location,
       notes: notes.trim(),
       currentStatus: isNew ? 'My Collection' : (initial.currentStatus || 'My Collection'),
@@ -111,96 +134,148 @@ export default function BookDetailsModal({ authors = [], isNew, initial, config,
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2.5">
-      <div className="bg-white w-full max-w-sm rounded-xl p-3.5 shadow-2xl border border-sand/40 max-h-[90dvh] overflow-y-auto">
-        <div className="flex justify-between items-center border-b border-sand/40 pb-1.5 mb-2.5">
-          <h2 className="text-xs font-black uppercase text-forest tracking-wide">
+    <div role="dialog" aria-modal="true" aria-labelledby="book-entry-title" className="edition-screen fixed inset-0 z-50 flex flex-col bg-[#F4F7F6]">
+      <header className="edition-header">
+        <div className="mx-auto flex max-w-xl items-center gap-2 px-3 py-2">
+          <h2 id="book-entry-title" className="min-w-0 flex-1 text-lg font-black leading-tight">
             {isNew ? t('legacy.New Book Entry') : t('legacy.Edit Book Details')}
           </h2>
-          {isNew && canScan && <button type="button" disabled={scanBusy} className="ml-auto mr-2 rounded-lg bg-ochre px-3 py-2 text-xs font-bold text-white" onClick={scan}><i className="fa-solid fa-barcode mr-2" />{t('shelf.scan')}</button>}
-          <button onClick={onClose} className="text-stone-400 hover:text-stone-700 p-1" title={t('legacy.Close (Esc)')}><i className="fa-solid fa-xmark text-sm"></i></button>
+          {canScan && <button type="button" disabled={scanBusy} className="edition-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
+          <button type="button" onClick={onClose} className="h-10 w-9 shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
         </div>
+      </header>
+      <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-xl space-y-3 px-3 py-4">
+            <section className="edition-card">
+              <div className="flex items-end gap-2">
+                <label className="edition-field flex-1">ISBN
+                  <input autoCapitalize="off" autoCorrect="off" value={isbn} onChange={e => { lookupId.current++; setFeedback(''); setIsbn(e.target.value); }} />
+                </label>
+                <button type="button" disabled={!isbn13(isbn) || feedback === 'loading'} className="edition-submit gap-2 px-3" onClick={() => lookup(isbn)}>
+                  <i className="fa-solid fa-magnifying-glass" />{t('meta.lookup')}
+                </button>
+              </div>
+              {feedback && <p role="status" className={feedback === 'found' ? 'edition-found' : 'text-sm text-slate-700'}>
+                {feedback === 'found' && <i className="fa-regular fa-circle-check mr-2" />}
+                {t((['invalid', 'camera'].includes(feedback) ? 'shelf.' : 'meta.') + feedback)}
+              </p>}
+            </section>
 
-        <form onSubmit={handleSubmit} className="space-y-2 text-xs">
-          <div>
-            <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Book Title')} *</label>
-            <input type="text" required={!isbn13(isbn)} autoFocus value={title} onChange={e => setTitle(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1.5 font-bold text-xs" />
-          </div>
+            <section className="edition-card">
+              <div className="flex items-center gap-3">
+                {cover.data ? <button type="button" onClick={() => setPreview(true)} aria-label={t('meta.previewCover')} className="shrink-0">
+                  <img alt="" className="h-24 w-16 rounded-lg object-contain" src={cover.data} />
+                </button> : <div className="grid h-24 w-16 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700" aria-hidden="true"><i className="fa-solid fa-book" /></div>}
+                <div className="min-w-0 space-y-2">
+                  <p className="font-bold text-slate-800">{t('meta.bookCover')}</p>
+                  {cover.data && <p className="break-words text-xs text-slate-600">{fetchedCover ? t(cover.source === 'isbn' ? 'meta.coverSource' : 'meta.onlineCover') : cover.name}</p>}
+                  {!fetchedCover && <div className="flex flex-wrap gap-2">
+                    {['takePhoto', 'gallery'].map(option => <label key={option} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-teal-700 px-2 text-sm font-bold text-teal-800 focus-within:ring-2 focus-within:ring-teal-500">
+                      <i className={option === 'takePhoto' ? 'fa-solid fa-camera' : 'fa-regular fa-image'} />{t('meta.' + option)}
+                      <input className="sr-only" type="file" accept={option === 'takePhoto' ? 'image/*' : 'image/jpeg,image/png,image/webp'} capture={option === 'takePhoto' ? 'environment' : undefined} disabled={coverBusy} onChange={async e => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setCoverBusy(true);
+                        try {
+                          setCover({ data: await compactCover(file), source: 'manual', name: file.name });
+                        } catch {
+                          setFeedback('coverError');
+                        } finally {
+                          setCoverBusy(false);
+                        }
+                      }} />
+                    </label>)}
+                  </div>}
+                </div>
+              </div>
+              <label className="edition-field">{t('legacy.Book Title')} *
+                <input type="text" required={!isbn13(isbn)} value={title} onChange={edit('title', setTitle)} />
+              </label>
+              <label className="edition-field">{t('legacy.Author')}
+                <input list="book-entry-authors" value={author} onChange={edit('author', setAuthor)} />
+              </label>
+              <datalist id="book-entry-authors">{authors.map(name => <option key={name} value={name} />)}</datalist>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="edition-field">{t('legacy.Category')}
+                  <select value={category} onChange={edit('category', setCategory)}>
+                    <option value="">—</option>
+                    {category && !config.categories?.includes(category) && <option value={category}>{categoryLabel(category)}</option>}
+                    {(config.categories || []).map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+                  </select>
+                </label>
+                <label className="edition-field">{t('legacy.Language')}
+                  <select value={language} onChange={edit('language', setLanguage)}>
+                    <option value="">—</option>
+                    {language && !editionLanguages.includes(language) && <option value={language}>{displayValue(language)}</option>}
+                    {editionLanguages.map(value => <option key={value} value={value}>{displayValue(value)}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <label className="edition-field">{t('meta.pages')}<input type="number" min="1" max={Number.MAX_SAFE_INTEGER} step="1" value={pageCount} onChange={edit('pageCount', setPageCount)} /></label>
+                <label className="edition-field">{t('meta.price')}<input type="number" min="0" step="0.01" value={amount} onChange={edit('amount', setAmount)} /></label>
+                <label className="edition-field">{t('meta.rating')}<select value={rating} onChange={e => setRating(e.target.value)}>
+                  <option value="">—</option>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} ★</option>)}
+                </select></label>
+              </div>
+              <div>
+                <label htmlFor="book-tag-entry" className="edition-field">{t('meta.tags')}</label>
+                <div className="edition-tags">
+                  {tags.map(tag => <button key={tag} type="button" className="rounded-full bg-teal-100 px-2 py-1 text-sm text-teal-900" aria-label={t('meta.removeTag', { tag })}
+                    onClick={() => setTags(value => value.filter(item => item !== tag))}>{tag} <i aria-hidden="true" className="fa-solid fa-xmark" /></button>)}
+                  <input id="book-tag-entry" value={tagDraft} placeholder={t('meta.tagPlaceholder')} onBlur={() => { if (tagDraft.trim()) addTags(tagDraft); }}
+                    onChange={e => {
+                      const parts = e.target.value.split(',');
+                      const draft = parts.pop();
+                      if (parts.length) setTags(value => mergeEditionTags(value, parts));
+                      setTagDraft(draft);
+                    }} onKeyDown={e => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && tagDraft.trim()) { e.preventDefault(); addTags(tagDraft); }
+                    }} />
+                </div>
+              </div>
+            </section>
 
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border p-2">
-            {coverData ? <img alt="" className="h-12 w-9 object-contain" src={coverData} /> : <i className="fa-solid fa-image text-ochre" />}
-            {t('meta.cover')}
-            <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={coverBusy} onChange={async e => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              setCoverBusy(true);
-              try { setCover(await compactCover(file)); }
-              catch { setFeedback('coverError'); }
-              finally { setCoverBusy(false); }
-            }} />
-          </label>
-          <label className="block font-bold">ISBN <input value={isbn} onChange={e => { lookupId.current++; setFeedback(''); setIsbn(e.target.value); }} className="w-full rounded border bg-alabaster p-1.5" /></label>
-          {isbn13(isbn) && <button type="button" disabled={feedback === 'loading'} className="font-bold text-ochre" onClick={() => lookup(isbn)}>{t('meta.lookup')}</button>}
-          {feedback && <p role="status">{t((['invalid','camera'].includes(feedback) ? 'shelf.' : 'meta.') + feedback)}</p>}
-          <div className="flex gap-2">
-            <label>{t('meta.rating')}<select className="block rounded border p-1" value={rating} onChange={e => setRating(e.target.value)}>
-              <option value="">—</option>{[1,2,3,4,5].map(n => <option key={n} value={n}>{n} ★</option>)}</select></label>
-            <label className="flex-1">{t('meta.tags')}<input className="block w-full rounded border p-1" value={tags} onChange={e => setTags(e.target.value)} /></label>
+            <section className="edition-card">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="edition-field">{t('legacy.Initial Status')}
+                  <select value={initialStatus} onChange={e => setInitialStatus(e.target.value)}>
+                    {(config.initialStatuses || []).map(status => <option key={status} value={status}>{displayValue(status)}</option>)}
+                  </select>
+                </label>
+                <label className="edition-field">{t('legacy.Location')}
+                  <select value={location} disabled={initial.currentStatus === 'RETURNED'} onChange={e => setLocation(e.target.value)}>
+                    {initial.currentStatus === 'RETURNED' && <option value="">—</option>}
+                    {location && !config.locations?.includes(location) && <option value={location} disabled>{displayValue(location)}</option>}
+                    {(config.locations || []).map(value => <option key={value} value={value}>{displayValue(value)}</option>)}
+                  </select>
+                </label>
+              </div>
+              {borrowedFromFriend && <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="book-lender" className="edition-field">{t('custody.lender')}</label>
+                  <button type="button" className="py-2 text-xs font-bold text-forest" onClick={onAddReader}>+ {t('legacy.Add Reader')}</button>
+                </div>
+                <select id="book-lender" className="edition-input" required value={lender} onChange={e => setLender(e.target.value)}>
+                  <option value="">{t('values.Select reader')}</option>
+                  {[...new Set([lender, ...people.map(person => person.name)].filter(Boolean))].map(name => <option key={name}>{name}</option>)}
+                </select>
+              </div>}
+              <label className="edition-field">{t('legacy.Book In Date')}<input type="date" value={bookInDate} onChange={e => setBookInDate(e.target.value)} /></label>
+              <label className="edition-field">{t('legacy.Notes')}<textarea rows={3} value={notes} onChange={e => setNotes(e.target.value)} /></label>
+            </section>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div><label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Author')}</label><datalist id="library-authors">{authors.map(name => <option key={name} value={name} />)}</datalist><input list="library-authors" type="text" value={author} onChange={e => setAuthor(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs" /></div>
-            <div><label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Amount (₹)')}</label><input type="number" value={amount} onChange={e => setAmount(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs" /></div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Category')}</label>
-              <select value={category} onChange={e => setCategory(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs">
-                <option value="">—</option>
-                {((config && config.categories) || []).map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Language')}</label>
-              <select value={language} onChange={e => setLanguage(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs">
-                <option value="">—</option><option value="Marathi">{t('legacy.Marathi')}</option><option value="Hindi">{t('legacy.Hindi')}</option><option value="English">{t('legacy.English')}</option><option value="Sanskrit">{t('values.Sanskrit')}</option><option value="Other">{t('values.Other')}</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Initial Status')}</label>
-              <select value={initialStatus} onChange={e => setInitialStatus(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs">
-                {((config && config.initialStatuses) || []).map(s => <option key={s} value={s}>{displayValue(s)}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Location')}</label>
-              <select value={location} onChange={e => setLocation(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs font-bold text-forest">
-                {((config && config.locations) || ['At Home', 'At Office', 'To Person']).map(l => <option key={l} value={l}>{displayValue(l)}</option>)}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Book In Date')}</label>
-            <input type="date" value={bookInDate} onChange={e => setBookInDate(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 text-xs" />
-          </div>
-
-          <div>
-            <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Notes')}</label>
-            <input type="text" placeholder={t('legacy.Notes')} value={notes} onChange={e => setNotes(e.target.value)} className="w-full bg-alabaster border border-sand/60 rounded px-2.5 py-1 text-xs" />
-          </div>
-
-          <div className="pt-2 flex items-center space-x-2">
-            <button type="button" onClick={onClose} className="w-1/3 py-2 bg-stone-100 text-stone-700 font-bold rounded text-xs uppercase active:scale-95">{t('legacy.Cancel')}</button>
-            <button type="submit" disabled={isSubmitting || coverBusy || scanBusy || feedback === 'loading'} className="w-2/3 py-2 bg-forest text-alabaster font-black rounded text-xs uppercase tracking-wider active:scale-95 shadow">
-              {isSubmitting ? t('legacy.Saving...') : t('values.Save book details')}
-            </button>
-          </div>
-        </form>
-      </div>
+        </div>
+        <footer className="edition-footer">
+          <button type="button" onClick={onClose} className="edition-cancel"><i className="fa-solid fa-xmark" />{t('meta.cancel')}</button>
+          <button type="submit" disabled={isSubmitting || coverBusy || scanBusy || feedback === 'loading'} className="edition-submit w-28 gap-2">
+            <i className="fa-solid fa-check" />{isSubmitting ? t('legacy.Saving...') : t('meta.save')}
+          </button>
+        </footer>
+      </form>
+      {preview && <CoverPreview lightNavigation src={cover.data} title={title} onClose={() => setPreview(false)} />}
     </div>
   );
 }

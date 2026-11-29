@@ -11,6 +11,6 @@ export const libraryApi = {
   saveWishlistBook: (payload) => mutateLocal('saveWishlistBook', [payload]),
   addAdminConfigItem: (type, item) => mutateLocal('addAdminConfigItem', [type, item]),
   deleteAdminConfigItem: (type, item) => mutateLocal('deleteAdminConfigItem', [type, item]),
-  exportFullBackup: () => mutateLocal('exportFullBackup'),
+  exportFullBackup: (format) => mutateLocal('exportFullBackup', [format]),
   importFullBackup: (text) => mutateLocal('importFullBackup', [text])
 };

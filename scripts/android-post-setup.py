@@ -20,7 +20,7 @@ for permission in ('android.permission.READ_CONTACTS', 'android.permission.POST_
     if declaration not in s:
         s = s.replace('<application', f'    {declaration}\n    <application', 1)
         print('manifest: added', permission)
-if 'android:screenOrientation' not in s:
+if not re.search(r'<activity\b[^>]*android:screenOrientation', s):
     s = s.replace('<activity', '<activity android:screenOrientation="portrait"', 1)
     print('manifest: portrait lock added')
 else:
@@ -33,12 +33,37 @@ shortcuts_filter = '''
             <data android:scheme="bwise" />
         </intent-filter>'''
 activity_match = re.search(r'<activity\b[\s\S]*?</activity>', s)
-if activity_match and 'android.intent.action.MAIN' in activity_match.group(0):
+if activity_match and 'android:name=".MainActivity"' in activity_match.group(0):
     activity = activity_match.group(0)
     if 'android.app.shortcuts' not in activity:
         activity = activity.replace('</activity>', '        <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n    </activity>')
     if 'android:scheme="bwise"' not in activity:
         activity = activity.replace('</activity>', shortcuts_filter + '\n    </activity>')
+    if 'android:name=".FreeLauncher"' not in s:
+        launcher_filter = re.search(
+            r'<intent-filter>\s*<action android:name="android.intent.action.MAIN"\s*/>\s*'
+            r'<category android:name="android.intent.category.LAUNCHER"\s*/>\s*</intent-filter>',
+            activity,
+        )
+        if launcher_filter is None:
+            raise ValueError('Default launcher intent filter not found')
+        launcher_intent = launcher_filter.group(0)
+        activity = activity[:launcher_filter.start()] + activity[launcher_filter.end():]
+        for alias, icon, enabled in (
+            ('FreeLauncher', 'ic_launcher', 'true'),
+            ('PremiumLauncher', 'ic_launcher_premium', 'false'),
+        ):
+            activity += f'''
+        <activity-alias
+            android:name=".{alias}"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/{icon}"
+            android:label="@string/app_name"
+            android:enabled="{enabled}"
+            android:exported="true">
+            {launcher_intent}
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>'''
     s = s[:activity_match.start()] + activity + s[activity_match.end():]
     print('manifest: launcher shortcuts and bwise deep links configured')
 else:
@@ -81,6 +106,27 @@ for key, value in shortcut_strings.items():
 with open(strings_path, 'w', encoding='utf-8') as strings_file:
     strings_file.write(strings_xml)
 
+if 'android:name=".PortraitShelfCapture"' not in s:
+    s = s.replace('</application>', '''    <activity
+            android:name=".PortraitShelfCapture"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:stateNotNeeded="true"
+            android:theme="@style/zxing_CaptureTheme"
+            android:windowSoftInputMode="stateAlwaysHidden" />
+    </application>''', 1)
+
+premium_res = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), '..', 'resources', 'brand',
+    'Bwise_Brand_Assets', 'premium', 'icon', 'android', 'res'
+)
+android_res = os.path.join(ROOT, 'src', 'main', 'res')
+shutil.copytree(premium_res, android_res, dirs_exist_ok=True, ignore=shutil.ignore_patterns('drawable'))
+os.makedirs(os.path.join(android_res, 'drawable'), exist_ok=True)
+shutil.copyfile(
+    os.path.join(premium_res, 'drawable', 'ic_launcher_background.xml'),
+    os.path.join(android_res, 'drawable', 'ic_launcher_premium_background.xml'),
+)
 open(manifest, 'w', encoding='utf-8').write(s)
 
 gradle = os.path.join(ROOT, 'build.gradle')
@@ -107,8 +153,21 @@ if 'registerPlugin(PremiumPlugin.class)' not in main_source:
         super.onCreate(state);
     }
 ''', 1)
-    with open(main_activity, 'w', encoding='utf-8') as main_file:
-        main_file.write(main_source)
+contacts_registration = 'registerPlugin(getcapacitor.community.contacts.LibraryContacts.class);'
+if contacts_registration not in main_source:
+    main_source = main_source.replace(
+        '        registerPlugin(ShelfScanner.class);',
+        '        registerPlugin(ShelfScanner.class);\n        ' + contacts_registration,
+        1,
+    )
+if 'EdgeLayout.install(this)' not in main_source:
+    main_source = main_source.replace(
+        '        super.onCreate(state);',
+        '        super.onCreate(state);\n        if (getBridge() != null) EdgeLayout.install(this);',
+        1,
+    )
+with open(main_activity, 'w', encoding='utf-8') as main_file:
+    main_file.write(main_source)
 dependencies = (
     'com.journeyapps:zxing-android-embedded:4.3.0',
     'com.google.zxing:core:3.3.3',

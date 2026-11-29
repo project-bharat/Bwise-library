@@ -1,3 +1,4 @@
+import premiumTag from '../../resources/brand/Bwise_Brand_Assets/premium/tag/png_h48/premium_tag_h48.png';
 import React, { useEffect, useState } from 'react';
 import { formatLocaleDate, getLocale } from '../i18n';
 import { useTranslation } from '../i18n/useTranslation';
@@ -50,7 +51,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
 
   if (screen === 'prompt') {
     return (
-      <div className="fixed inset-0 z-[65] grid place-items-center bg-black/45 p-5" role="presentation">
+      <div className="safe-overlay fixed inset-0 z-[65] grid place-items-center bg-black/45" role="presentation">
         <section role="dialog" aria-modal="true" aria-labelledby="premium-prompt-title" className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-xl">
           <i aria-hidden="true" className="fa-solid fa-cloud-arrow-up mb-4 text-3xl text-ochre" />
           <h2 id="premium-prompt-title" className="text-2xl font-black text-forest">{t('premium.promptTitle')}</h2>
@@ -76,14 +77,16 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
   const cloud = screen === 'cloud';
 
   return (
-    <section role="dialog" aria-modal="true" aria-labelledby="premium-title" className="fixed inset-0 z-[65] mx-auto flex max-w-xl flex-col bg-gradient-to-b from-[#D6E9DD] via-[#F6F4EA] to-white text-charcoal">
-      <header className="flex shrink-0 items-center justify-between border-b border-forest/10 bg-white px-5 py-3">
-        <h2 id="premium-title" className="flex items-center gap-2 text-xl font-black text-forest">{!cloud && <i className="fa-solid fa-crown text-[#B48129]" />}{t(cloud ? 'premium.cloud' : 'premium.title')}</h2>
-        <button type="button" className="grid h-11 w-11 place-items-center text-lg text-forest" aria-label={t('legacy.Close')} onClick={close} disabled={busy}>
+    <section role="dialog" aria-modal="true" aria-labelledby="premium-title" className="fixed inset-0 z-[65] flex flex-col bg-gradient-to-b from-[#D6E9DD] via-[#F6F4EA] to-white text-charcoal">
+      <header className="edition-header">
+        <div className="mx-auto flex max-w-xl items-center justify-between px-5 py-2">
+        <h2 id="premium-title" className="flex items-center gap-2 text-xl font-black text-white">{!cloud && <i className="fa-solid fa-crown text-[#B48129]" />}{t(cloud ? 'premium.cloud' : 'premium.title')}</h2>
+        <button type="button" className="grid h-11 w-11 place-items-center text-lg text-white" aria-label={t('legacy.Close')} onClick={close} disabled={busy}>
           <i aria-hidden="true" className="fa-solid fa-xmark" />
         </button>
+        </div>
       </header>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
+      <div className="mx-auto w-full max-w-xl min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 pb-[calc(1.25rem+var(--safe-bottom))]">
         {cloud ? (
           <>
             <ul className="space-y-3 rounded-2xl bg-white p-4 text-sm">{['featureData', 'featureAuto', 'featureRestore'].map(key => <li key={key} className="flex gap-3"><i className="fa-solid fa-check text-forest" />{t('premium.' + key)}</li>)}</ul>
@@ -138,7 +141,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
         ) : (
           <>
             <div className="rounded-2xl bg-gradient-to-br from-forest to-[#096960] p-5 text-white">
-              <div className="mb-3 flex items-center gap-3"><img src="/horizontal-logo.png" alt="B-wise Library" className="h-9 w-auto object-contain" /><span className="rounded bg-[#EDD294] px-2 py-1 text-xs font-black text-forest">Premium</span></div>
+              <div className="mb-3 flex items-center gap-3"><img src="/horizontal-logo.png" alt="B-wise Library" className="h-9 w-auto object-contain" /><img src={premiumTag} alt={t('premium.title')} className="h-7 w-auto object-contain" /></div>
               <p className="text-lg font-black">{t('premium.promptTitle')}</p>
               <p className="mt-1 text-sm text-white/85">{t('premium.promptDetail')}</p>
             </div>
@@ -169,7 +172,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
             <div className="rounded-2xl bg-white p-4">
               <h3 className="font-black text-forest">{t('premium.included')}</h3>
               <ul className="mt-2 space-y-2 text-sm text-stone-700">
-                {['featureAuto', 'featureRestore', 'featureData'].map(key => (
+                {['featureAuto', 'featureRestore', 'featureData', 'featureLauncher'].map(key => (
                   <li key={key} className="flex items-baseline gap-2"><i aria-hidden="true" className="fa-solid fa-check text-forest" />{t(`premium.${key}`)}</li>
                 ))}
               </ul>
@@ -180,8 +183,9 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
         {(message || (cloud && state.error)) && <p role="status" className="rounded-xl bg-white p-3 text-sm text-forest">{t(`premium.${message || state.error}`)}</p>}
         {busy && <p role="status" className="text-sm text-forest">{t('premium.working')}</p>}
       </div>
+      {cloud && <div aria-hidden="true" className="h-[var(--safe-bottom)] shrink-0 bg-white" />}
       {!cloud && (
-        <footer className="shrink-0 space-y-2 border-t border-forest/10 bg-white px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center">
+        <footer className="shrink-0 space-y-2 border-t border-forest/10 bg-white px-5 py-3 pb-[calc(.75rem+var(--safe-bottom))] text-center">
           <button type="button" className={primary} disabled={busy || (!state.pro && !selected)} onClick={() => run(async () => {
             const next = state.pro ? state : await libraryPremium.buy({ plan });
             onState(next);
