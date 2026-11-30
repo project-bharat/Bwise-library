@@ -76,13 +76,24 @@ public class PortraitShelfCapture extends CaptureActivity {
             public void onTorchOff(){torchOn=false;torch.setBackground(shape(0x1fffffff,26));}
         });
         root.addView(new View(this),new LinearLayout.LayoutParams(1,0,1));
-        root.addView(text("▤  Bwise Library",18));
+        ImageView brand=new ImageView(this); brand.setImageResource(R.drawable.scanner_brand); brand.setScaleType(ImageView.ScaleType.FIT_CENTER); brand.setContentDescription("B-wise Library"); root.addView(brand,new LinearLayout.LayoutParams(dp(160),dp(42)));
         return scanner;
     }
     private TextView addAction(LinearLayout parent,String icon,String title,View.OnClickListener click){
         LinearLayout group=new LinearLayout(this); group.setOrientation(LinearLayout.VERTICAL); group.setGravity(Gravity.CENTER); parent.addView(group,new LinearLayout.LayoutParams(dp(145),-2));
         TextView button=text(icon,26); button.setBackground(shape(0x1fffffff,26)); button.setContentDescription(title); button.setOnClickListener(click); group.addView(button,new LinearLayout.LayoutParams(dp(52),dp(52)));
         TextView caption=text(title,12); caption.setPadding(0,dp(8),0,0); group.addView(caption); return button;
+    }
+    private boolean validIsbn(String raw){
+        if(raw==null)return false;
+        String v=raw.replaceAll("[\\s-]","").toUpperCase(java.util.Locale.ROOT);
+        if(v.matches("97[89][0-9]{10}")){
+            int sum=0;for(int i=0;i<13;i++)sum+=(v.charAt(i)-'0')*(i%2==0?1:3);return sum%10==0;
+        }
+        if(v.matches("[0-9]{9}[0-9X]")){
+            int sum=0;for(int i=0;i<10;i++)sum+=(v.charAt(i)=='X'?10:v.charAt(i)-'0')*(10-i);return sum%11==0;
+        }
+        return false;
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -96,13 +107,29 @@ public class PortraitShelfCapture extends CaptureActivity {
                 opts.inSampleSize=1; while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>2400)opts.inSampleSize*=2;
                 opts.inJustDecodeBounds=false;
                 Bitmap b; try(InputStream in=getContentResolver().openInputStream(uri)){b=BitmapFactory.decodeStream(in,null,opts);}
-                if(b!=null){int w=b.getWidth(),h=b.getHeight();int[] pixels=new int[w*h];b.getPixels(pixels,0,w,0,0,w,h);b.recycle();
-                    java.util.Map<DecodeHintType,Object> hints=new java.util.EnumMap<>(DecodeHintType.class);
-                    hints.put(DecodeHintType.TRY_HARDER,true); hints.put(DecodeHintType.POSSIBLE_FORMATS,java.util.Arrays.asList(BarcodeFormat.EAN_13,BarcodeFormat.CODE_128,BarcodeFormat.CODE_39));
-                    value=new MultiFormatReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(w,h,pixels))),hints).getText();}
+                if(b!=null){
+                    try {
+                        java.util.Map<DecodeHintType,Object> hints=new java.util.EnumMap<>(DecodeHintType.class);
+                        hints.put(DecodeHintType.TRY_HARDER,true);
+                        hints.put(DecodeHintType.POSSIBLE_FORMATS,java.util.Arrays.asList(BarcodeFormat.EAN_13,BarcodeFormat.CODE_128,BarcodeFormat.CODE_39));
+                        for(int angle=0;angle<360 && value==null;angle+=90){
+                            Matrix matrix=new Matrix();matrix.postRotate(angle);
+                            Bitmap rotated=angle==0?b:Bitmap.createBitmap(b,0,0,b.getWidth(),b.getHeight(),matrix,true);
+                            try{
+                                int w=rotated.getWidth(),h=rotated.getHeight();int[] pixels=new int[w*h];rotated.getPixels(pixels,0,w,0,0,w,h);
+                                RGBLuminanceSource source=new RGBLuminanceSource(w,h,pixels);
+                                for(LuminanceSource candidate:new LuminanceSource[]{source,source.invert()}){
+                                    try{String raw=new MultiFormatReader().decode(new BinaryBitmap(new HybridBinarizer(candidate)),hints).getText();
+                                        if(validIsbn(raw)){value=raw;break;}
+                                    }catch(ReaderException ignored){}
+                                }
+                            }finally{if(rotated!=b)rotated.recycle();}
+                        }
+                    }finally{b.recycle();}
+                }
             }catch(Exception ignored){}
             final String code=value;
-            runOnUiThread(()->{if(isFinishing())return;if(code!=null){Intent out=new Intent();out.putExtra("SCAN_RESULT",code);setResult(Activity.RESULT_OK,out);finish();}else Toast.makeText(this,label("No barcode found","बारकोड सापडला नाही","बारकोड नहीं मिला"),Toast.LENGTH_SHORT).show();});
+            runOnUiThread(()->{if(isFinishing()||isDestroyed())return;if(code!=null){Intent out=new Intent();out.putExtra("SCAN_RESULT",code);setResult(Activity.RESULT_OK,out);finish();}else Toast.makeText(this,label("No valid ISBN found","बारकोड सापडला नाही","बारकोड नहीं मिला"),Toast.LENGTH_SHORT).show();});
         }).start();
     }
 }
