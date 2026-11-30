@@ -77,6 +77,7 @@ export default function App() {
   const [bootSplash, setBootSplash] = useState(true);
   const [setup, setSetup] = useState('');
   const finishSetup = () => {
+    if (!(appData.books || []).length) { setSetup('tour'); return; }
     localStorage.setItem('bwise-first-run-complete', '1');
     setSetup('');
   };
@@ -723,7 +724,12 @@ export default function App() {
         </div>
       )}
 
-      {!bootSplash && splashMinElapsed && setup && <FirstRunSetup step={setup} onFinish={finishSetup} onChooseLanguage={code => {
+      {!bootSplash && splashMinElapsed && setup && <FirstRunSetup step={setup} onFinish={finishSetup} onQuickStart={action => {
+        localStorage.setItem("bwise-first-run-complete", "1"); setSetup("");
+        if (action === "book") { setActiveTab("books"); setBookModal({isNew:true,book:{}}); }
+        if (action === "restore" && backupFileInputRef.current) { backupFileInputRef.current.value = ""; backupFileInputRef.current.click(); }
+        if (action === "premium") setAccountModal(true);
+      }} onChooseLanguage={code => {
         handleLanguageChange(code);
         setSetup(setup === 'language-change' ? '' : 'permissions');
       }} />}
@@ -1112,7 +1118,7 @@ export default function App() {
                               </p>
                             </td>
                             <td className="px-1.5 py-2 text-[10px]" onClick={(e) => { e.stopPropagation(); setBookModal({ isNew: false, book: b }); }} title={t('legacy.Edit Book Details')}>
-                              <p className="font-semibold text-stone-700 truncate hover:text-ochre">{displayValue(b.initialStatus) || '-'}</p>
+                              <p className="font-semibold text-stone-700 whitespace-normal break-words hover:text-ochre">{displayValue(b.initialStatus) || '-'}</p>
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.bookInDate)}</p>
                             </td>
                             <td className="px-1.5 py-2" onClick={(e) => { e.stopPropagation(); setStatusModal({ book: b }); }} title={t('legacy.Edit Status / Lending')}>
@@ -1535,7 +1541,7 @@ export default function App() {
                               </p>
                             </td>
                             <td className="px-1.5 py-2 text-[10px]" onClick={(e) => { e.stopPropagation(); setBookModal({ isNew: false, book: b }); }}>
-                              <p className="font-semibold text-stone-700 truncate hover:text-ochre">{displayValue(b.initialStatus) || '-'}</p>
+                              <p className="font-semibold text-stone-700 whitespace-normal break-words hover:text-ochre">{displayValue(b.initialStatus) || '-'}</p>
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.bookInDate)}</p>
                             </td>
                             <td className="px-1.5 py-2" onClick={(e) => { e.stopPropagation(); setStatusModal({ book: b }); }}>
