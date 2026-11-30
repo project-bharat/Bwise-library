@@ -31,7 +31,7 @@ export default function FirstRunSetup({ step, onChooseLanguage, onFinish }) {
     onFinish();
   }
 
-  if (step === 'language') {
+  if (step === 'language' || step === 'language-change') {
     return <section role="dialog" aria-modal="true" aria-labelledby="setup-language" className="edition-screen fixed inset-0 z-[90] overflow-y-auto bg-[#F4F7F6] pb-[var(--safe-bottom)]">
       <header className="edition-header"><div className="mx-auto max-w-md px-4 py-4">
         <h1 id="setup-language" className="text-xl font-black">{t('setup.language')}</h1>
