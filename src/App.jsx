@@ -81,6 +81,7 @@ export default function App() {
     setSetup('');
   };
   const handleLanguageChange = (lang) => { persistLanguage(lang); };
+  const openLanguageSetup = () => { setDrawerOpen(false); setSetup('language-change'); };
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [loadingState, setLoadingState] = useState({ text: 'Loading data...', visible: true, isSuccess: false });
@@ -609,7 +610,7 @@ export default function App() {
       if (activeTab === 'wishlist') return b.currentStatus === 'WISHLISTED';
       if (activeTab === 'books') return b.currentStatus !== 'WISHLISTED';
       return true;
-    });
+    }).sort((a,b) => (Date.parse(b.updatedAt || b.createdAt || 0) || 0) - (Date.parse(a.updatedAt || a.createdAt || 0) || 0));
   }, [appData.books, searchQuery, bookFilters, activeTab, language]);
 
   const bookFilterGroups = useMemo(() => {
@@ -724,7 +725,7 @@ export default function App() {
 
       {!bootSplash && splashMinElapsed && setup && <FirstRunSetup step={setup} onFinish={finishSetup} onChooseLanguage={code => {
         handleLanguageChange(code);
-        setSetup('permissions');
+        setSetup(setup === 'language-change' ? '' : 'permissions');
       }} />}
 
       {/* Status Toast: Bottom Notification Pill with High Contrast Badging */}
@@ -753,7 +754,7 @@ export default function App() {
       <SideDrawer
         isOpen={drawerOpen}
         displayLanguage={language}
-        onLanguageChange={handleLanguageChange}
+        onLanguageChange={openLanguageSetup}
         onClose={() => setDrawerOpen(false)}
         onOpenPersonManage={() => { setDrawerOpen(false); setActiveTab('persons'); }}
         onAddPerson={() => { setDrawerOpen(false); setPersonModal({ isNew: true, person: {} }); }}
@@ -1197,41 +1198,23 @@ export default function App() {
 
                 return (
                   <>
-                    {/* Status Capsule Filter Bar: ALL, Not In Possession, In Possession */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar">
-                      <i aria-hidden="true" className="fa-solid fa-filter shrink-0 px-1 text-forest" />
-                      <button
-                        onClick={() => setWishlistFilter('ALL')}
-                        className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase transition-all tracking-wide flex-none ${
-                          wishlistFilter === 'ALL'
-                            ? 'bg-forest text-alabaster shadow-xs scale-102'
-                            : 'border border-slate-700 bg-white text-slate-800 hover:bg-slate-100'
-                        }`}
-                      >
-                        {t('wishlist.filterAll')}<span className="ml-1 rounded bg-black px-1.5 py-0.5 text-white">{formatKpiNumber(allCombinedWishlist.length)}</span>
+                    <div className="flex min-h-12 items-center gap-2 rounded-xl border border-teal-100 bg-white px-3 py-2">
+                      <button type="button" aria-label={t('wishlist.filterAll')} title={t('wishlist.filterAll')} onClick={() => setWishlistFilter('ALL')}
+                        className={`h-9 w-9 shrink-0 rounded-lg ${wishlistFilter === 'ALL' ? 'bg-forest text-white' : 'bg-teal-50 text-forest'}`}>
+                        <i aria-hidden="true" className="fa-solid fa-filter" />
                       </button>
-                      <button
-                        onClick={() => setWishlistFilter('NOT_IN_POSSESSION')}
-                        className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase transition-all tracking-wide flex-none ${
-                          wishlistFilter === 'NOT_IN_POSSESSION'
-                            ? 'bg-purple-900 text-white shadow-xs scale-102'
-                            : 'border border-slate-700 bg-white text-slate-800 hover:bg-slate-100'
-                        }`}
-                      >
-                        {t('wishlist.filterNotOwned')}<span className="ml-1 rounded bg-black px-1.5 py-0.5 text-white">{formatKpiNumber(notInPossessionCount)}</span>
-                      </button>
-                      <button
-                        onClick={() => setWishlistFilter('IN_POSSESSION')}
-                        className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase transition-all tracking-wide flex-none ${
-                          wishlistFilter === 'IN_POSSESSION'
-                            ? 'bg-emerald-800 text-white shadow-xs scale-102'
-                            : 'border border-slate-700 bg-white text-slate-800 hover:bg-slate-100'
-                        }`}
-                      >
-                        {t('wishlist.filterOwned')}<span className="ml-1 rounded bg-black px-1.5 py-0.5 text-white">{formatKpiNumber(inPossessionCount)}</span>
-                      </button>
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-xs font-bold text-forest">{t('ui.possession')}</span>
+                        <span className="block truncate text-[10px] text-slate-500">{wishlistFilter === 'ALL' ? t('wishlist.filterAll') : wishlistFilter === 'IN_POSSESSION' ? t('wishlist.filterOwned') : t('wishlist.filterNotOwned')}</span>
+                      </div>
+                      <div role="group" aria-label={t('ui.possession')} className="flex shrink-0 items-center rounded-full border border-teal-200 bg-teal-50 p-1">
+                        <button type="button" aria-pressed={wishlistFilter === 'NOT_IN_POSSESSION'} onClick={() => setWishlistFilter('NOT_IN_POSSESSION')}
+                          className={`rounded-full px-2 py-1 text-xs font-bold ${wishlistFilter === 'NOT_IN_POSSESSION' ? 'bg-forest text-white' : 'text-forest'}`}>{t('ui.no')}</button>
+                        <button type="button" aria-pressed={wishlistFilter === 'IN_POSSESSION'} onClick={() => setWishlistFilter('IN_POSSESSION')}
+                          className={`rounded-full px-2 py-1 text-xs font-bold ${wishlistFilter === 'IN_POSSESSION' ? 'bg-forest text-white' : 'text-forest'}`}>{t('ui.yes')}</button>
+                      </div>
+                      <span className="min-w-7 rounded-full bg-forest px-2 py-1 text-center text-xs font-bold text-white">{formatKpiNumber(filteredWishlist.length)}</span>
                     </div>
-
                     <div id="wishlist-table-export" className="bg-white rounded-xl border border-sand/50 shadow-sm overflow-hidden">
                       <div className="flex justify-between items-center px-3 py-2.5 bg-stone-100 border-b border-sand/40">
                         <div>
