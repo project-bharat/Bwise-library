@@ -287,9 +287,9 @@ export default function App() {
         if (!active) return;
         setPremiumState(next);
         setAccountModal(false);
-        setPremiumScreen(next.pro ? 'cloud' : 'plans');
+        if (next.pro) { localStorage.setItem('bwise-first-run-complete','1'); setSetup(''); setPremiumScreen('cloud'); } else { setSetup('quick'); }
       } catch {
-        if (active) { setAccountModal(false); setPremiumScreen('plans'); }
+        if (active) { setAccountModal(false); setSetup('quick'); }
       } finally { if (active) setPremiumQuickStart(false); }
     })();
     return () => { active = false; };
@@ -733,11 +733,12 @@ export default function App() {
 
   if (!bootSplash && splashMinElapsed && setup) return <>
     <input type="file" accept="*/*,.json,.csv,application/json,text/csv,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('year.import')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
+    {accountModal && <div className="fixed inset-0 z-[120]"><AccountModal configured={accountConfigured} setupReason={accountSetupReason} user={accountUser} onClose={()=>{setAccountModal(false);setPremiumQuickStart(false);setSetup('quick');}} onSignIn={handleGoogleSignIn} onSignOut={handleGoogleSignOut}/></div>}
     <FirstRunSetup step={setup} onFinish={finishSetup} onQuickStart={action => {
+        if (action === "premium" || action === "drive") { setPremiumQuickStart(true); setAccountModal(true); return; }
         localStorage.setItem("bwise-first-run-complete", "1"); setSetup("");
         if (action === "book") { setActiveTab("books"); setBookModal({isNew:true,book:{}}); }
         if (action === "restore" && backupFileInputRef.current) { backupFileInputRef.current.value = ""; backupFileInputRef.current.click(); }
-        if (action === "premium" || action === "drive") { setPremiumQuickStart(true); setAccountModal(true); }
       }} onChooseLanguage={code => {
         handleLanguageChange(code);
         setSetup(setup === 'language-change' ? '' : 'permissions');
