@@ -2,11 +2,11 @@ import { displayValue } from '../../i18n';
 import CoverPreview from '../CoverPreview';
 import { compactCover } from '../../coverImage';
 import { canScan, scanEdition } from '../../native/shelfScanner';
-import { categoryLabel } from '../../genres';
+import { categoryLabel, canonicalCategory, categoriesForDisplay } from '../../genres';
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { libraryApi } from '../../native/libraryApi';
-import { getLocalDateKey } from '../../utils';
+import { getLocalDateKey, formatDisplayDate } from '../../utils';
 
 import { editionLanguages, mergeEditionTags } from '../../editionFields';
 import { lookupEdition } from '../../bookMetadata';
@@ -14,7 +14,7 @@ import { isbn13 } from '../../isbn';
 
 // DIALOG 1: EDIT BOOK DETAILS (With Location Dropdown, Default Current_Status='My Collection')
 export default function BookDetailsModal({ authors = [], people = [], isNew, initial, config, skipInitialLookup, onAddReader, onClose, onSuccess }) {
-  const { t } = useTranslation();
+  const { t, language: uiLanguage } = useTranslation();
   const [isbn, setIsbn] = useState(initial.isbn || '');
   const [rating, setRating] = useState(initial.rating || '');
   const [tags, setTags] = useState(initial.tags || []);
@@ -60,7 +60,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
       if (lookupId.current !== id) return;
       if (result) {
         if (editionLanguages.includes(result.language) && !edited.current.has('language')) setLanguage(value => value || result.language);
-        if (result.category && config.categories?.includes(result.category) && !edited.current.has('category')) setCategory(value => value || result.category);
+        if (result.category && !edited.current.has('category')) setCategory(value => value || canonicalCategory(result.category));
         if (result.amount != null && !edited.current.has('amount')) setAmount(value => value === '' ? String(result.amount) : value);
         if (result.pageCount && !edited.current.has('pageCount')) setPageCount(value => value || result.pageCount);
         if (result.tags?.length) setTags(value => mergeEditionTags(value, result.tags));
@@ -156,9 +156,9 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                   <i className="fa-solid fa-magnifying-glass" />{t('meta.lookup')}
                 </button>
               </div>
-              {feedback && <p role="status" className={feedback === 'found' ? 'edition-found' : 'text-sm text-slate-700'}>
-                {feedback === 'found' && <i className="fa-regular fa-circle-check mr-2" />}
-                {t((['invalid', 'camera'].includes(feedback) ? 'shelf.' : 'meta.') + feedback)}
+              {feedback && <p role="status" className={['found','loading'].includes(feedback) ? 'edition-found flex items-center gap-2' : 'text-sm text-slate-700'}>
+                {feedback === 'found' && <i className="fa-regular fa-circle-check" />}{feedback === 'loading' && <i aria-hidden="true" className="fa-solid fa-spinner fa-spin" />}
+                {feedback === 'loading' ? t('meta.loadingBook') : t((['invalid', 'camera'].includes(feedback) ? 'shelf.' : 'meta.') + feedback)}
               </p>}
             </section>
 
@@ -201,8 +201,8 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                 <label className="edition-field">{t('legacy.Category')}
                   <select value={category} onChange={edit('category', setCategory)}>
                     <option value="">—</option>
-                    {category && !config.categories?.includes(category) && <option value={category}>{categoryLabel(category)}</option>}
-                    {(config.categories || []).map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+                    {category && !categoriesForDisplay(config.categories || [], uiLanguage).includes(canonicalCategory(category)) && <option value={category}>{categoryLabel(category, uiLanguage)}</option>}
+                    {categoriesForDisplay(config.categories || [], uiLanguage).map(c => <option key={c} value={c}>{categoryLabel(c, uiLanguage)}</option>)}
                   </select>
                 </label>
                 <label className="edition-field">{t('legacy.Language')}
@@ -225,7 +225,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                 <div className="edition-tags">
                   {tags.map(tag => <button key={tag} type="button" className="rounded-full bg-teal-100 px-2 py-1 text-sm text-teal-900" aria-label={t('meta.removeTag', { tag })}
                     onClick={() => setTags(value => value.filter(item => item !== tag))}>{tag} <i aria-hidden="true" className="fa-solid fa-xmark" /></button>)}
-                  <input id="book-tag-entry" value={tagDraft} placeholder={t('meta.tagPlaceholder')} onBlur={() => { if (tagDraft.trim()) addTags(tagDraft); }}
+                  <input id="book-tag-entry" value={tagDraft} placeholder={tags.length ? '' : t('meta.tagPlaceholder')} onBlur={() => { if (tagDraft.trim()) addTags(tagDraft); }}
                     onChange={e => {
                       const parts = e.target.value.split(',');
                       const draft = parts.pop();
@@ -263,8 +263,16 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                   {[...new Set([lender, ...people.map(person => person.name)].filter(Boolean))].map(name => <option key={name}>{name}</option>)}
                 </select>
               </div>}
-              <label className="edition-field">{t('legacy.Book In Date')}<input type="date" value={bookInDate} onChange={e => setBookInDate(e.target.value)} /></label>
-              <label className="edition-field">{t('legacy.Notes')}<textarea rows={3} value={notes} onChange={e => setNotes(e.target.value)} /></label>
+              <div className="grid grid-cols-2 items-end gap-2">
+                <label className="edition-field">{t('legacy.Book In Date')}
+                  <span className="relative mt-1 flex h-11 items-center rounded-[10px] border border-slate-300 bg-slate-50 px-2">
+                    <span className="pointer-events-none truncate text-xs text-slate-800">{formatDisplayDate(bookInDate)}</span>
+                    <i aria-hidden="true" className="fa-regular fa-calendar-days ml-auto text-teal-700" />
+                    <input type="date" aria-label={t('legacy.Book In Date')} value={bookInDate} onChange={e => setBookInDate(e.target.value)} className="book-date-overlay absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+                  </span>
+                </label>
+                <label className="edition-field">{t('legacy.Notes')}<input type="text" value={notes} onChange={e => setNotes(e.target.value)} /></label>
+              </div>
             </section>
           </div>
         </div>
