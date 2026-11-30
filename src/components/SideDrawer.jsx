@@ -57,7 +57,7 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
             <button type="button" onClick={onPremium} className="flex w-full items-center gap-3 rounded-xl bg-gradient-to-r from-forest to-[#0A685F] p-3 text-left text-sm font-black text-white">
               <i aria-hidden="true" className="fa-solid fa-crown text-amber-200" />
               <span className="min-w-0 flex-1">{t('premium.title')}</span>
-              <span className="shrink-0 rounded-full border border-[#B99A40] bg-[#122623] px-2 py-1 text-[9px] font-black tracking-[.16em] text-[#EAB308]">PREMIUM</span>
+              <img src={premiumTag} alt="PREMIUM" className="h-6 w-auto max-w-[78px] shrink-0 object-contain" />
               <i aria-hidden="true" className="fa-solid fa-chevron-right text-xs" />
             </button>
             <div>
