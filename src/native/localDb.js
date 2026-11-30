@@ -1,3 +1,4 @@
+import { catalogCategories, canonicalCategory, categoryLabel } from '../genres';
 import { catalogCategories } from '../genres';
 import { mergeEditionTags } from '../editionFields';
 import { Capacitor } from '@capacitor/core';
@@ -524,10 +525,23 @@ async function mutateLocalNow(method, args = []) {
       break;
     }
 
+    case 'renameGenre': {
+      const oldName=String(args[0]||'').trim(), next=String(args[1]||'').trim();
+      const fold=v=>String(v||'').normalize('NFKC').trim().toLowerCase();
+      const defaults=catalogCategories.flatMap(v=>[v,categoryLabel(v,'mr'),categoryLabel(v,'hi')]);
+      if(defaults.some(v=>fold(v)===fold(oldName)) || catalogCategories.includes(canonicalCategory(oldName))) throw new Error('Default genres cannot be edited.');
+      if(!next || [...defaults,...payload.config.categories.filter(v=>v!==oldName)].some(v=>fold(v)===fold(next))) throw new Error('Genre already exists or is empty.');
+      if(!payload.config.categories.includes(oldName)) throw new Error('Genre not found.');
+      payload.config.categories=payload.config.categories.map(v=>v===oldName?next:v);
+      for(const list of [payload.books,payload.wishlist]) for(const book of list||[]) if(book.category===oldName) book.category=next;
+      break;
+    }
+
     case 'deleteAdminConfigItem': {
       const type = String(args[0] || '');
       const item = String(args[1] || '').trim();
       const configKey = ({ Category: 'categories', Location: 'locations', Current_Status: 'currentStatuses', Current_Statuses: 'currentStatuses', Initial_Status: 'initialStatuses' })[type] || (type.toLowerCase().includes('categor') ? 'categories' : type.toLowerCase().includes('location') ? 'locations' : 'currentStatuses');
+      if (configKey === 'categories' && catalogCategories.includes(canonicalCategory(item))) throw new Error('Default genres cannot be deleted.');
       payload.config[configKey] = (payload.config[configKey] || []).filter(value => String(value) !== item);
       break;
     }
@@ -542,6 +556,7 @@ async function mutateLocalNow(method, args = []) {
         Current_Statuses: 'currentStatuses',
         Initial_Status: 'initialStatuses'
       })[type] || (type.toLowerCase().includes('categor') ? 'categories' : type.toLowerCase().includes('location') ? 'locations' : 'currentStatuses');
+      if (configKey === 'categories' && [...catalogCategories.flatMap(v=>[v,categoryLabel(v,'mr'),categoryLabel(v,'hi')]), ...payload.config.categories].some(v=>String(v).trim().toLowerCase()===item.toLowerCase())) throw new Error('Genre already exists.');
       if (item && !payload.config[configKey].includes(item)) payload.config[configKey].push(item);
       break;
     }
