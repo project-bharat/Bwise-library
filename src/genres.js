@@ -17,7 +17,7 @@ export function categoryLabel(value, language = getLanguage()) {
 export function canonicalCategory(value) {
   const name = String(value || '').trim();
   if (catalogCategories.includes(name)) return name;
-  const knownAlias = { 'अनमोल': 'Ideological / Thought-Provoking', 'स्व-विकास': 'Personality Development / Self-Help', 'स्वयं सहायता': 'Personality Development / Self-Help', 'साहित्य': 'Novel', 'इतिहास': 'Historical' };
+  const knownAlias = { 'अनमोल': 'Ideological / Thought-Provoking', 'स्व-विकास': 'Personality Development / Self-Help', 'स्वयं सहायता': 'Personality Development / Self-Help', 'साहित्य': 'Literature', 'इतिहास': 'History' };
   return knownAlias[name] || catalogCategories.find(key => ['mr','hi'].some(lang => genres[key]?.[lang] === name)) || name;
 }
 export function categoriesForDisplay(values = [], language = getLanguage()) {
