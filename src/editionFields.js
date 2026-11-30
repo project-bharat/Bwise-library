@@ -41,7 +41,7 @@ const genreKeywords = [
   ['Spiritual', 'spiritual(?:ity)?|meditation'],
   ['Religious', 'religio(?:n|ns|us)|hinduism|devotional'],
   ['Philosophy & Psychology', 'philosophy|psychology'],
-  ['Personality Development / Self-Help', 'self help|personal growth|personality development|motivation'],
+  ['Personality Development / Self-Help', 'self help|self realization|self improvement|personal growth|personality development|motivation|conduct of life|life skills|personal development'],
   ['Business & Finance', 'business|economics|finance'],
   ['Academic & Competitive Exams', 'education|exams?|academic|textbooks?'],
   ['Health & Wellness', 'health|wellness|medicine|nutrition'],
