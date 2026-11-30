@@ -45,33 +45,37 @@ async function addCover(info, image, source = 'isbn') {
   } catch { /* Metadata is still usable when the image is unavailable. */ }
 }
 
-export async function searchBookMetadata(query) {
+export async function searchBookMetadataPage(query, offset = 0) {
   const code = isbn13(query);
   if (code) {
-    const result = await lookupEdition(code);
-    return result ? [{ ...result, isbn: code }] : [];
+    const result = offset ? null : await lookupEdition(code);
+    return { books: result ? [{ ...result, isbn: code }] : [], hasMore: false };
   }
-  const term = query.trim();
-  const params = new URLSearchParams({ q: term, maxResults: '8', printType: 'books' });
-  let volumes;
-  try {
-    const data = await request('https://www.googleapis.com/books/v1/volumes?' + params);
-    volumes = (data.items || []).filter(item => item.volumeInfo?.title);
-  } catch { /* Open Library provides a second catalog when Google Books is unavailable. */ }
-  if (volumes?.length) {
-    return Promise.all(volumes.map(async item => {
-      const info = { ...volumeDetails(item), lookupId: item.id };
-      await addCover(info, item.volumeInfo.imageLinks?.thumbnail, 'online');
-      return info;
-    }));
-  }
-  const fallbackParams = new URLSearchParams({ q: term, limit: '8', fields: 'key,title,author_name,cover_i' });
-  const result = await request('https://openlibrary.org/search.json?' + fallbackParams);
-  return Promise.all((result.docs || []).filter(book => book.title).map(async book => {
-    const info = { lookupId: book.key, title: book.title, author: (book.author_name || []).join(', ') };
-    if (book.cover_i) await addCover(info, 'https://covers.openlibrary.org/b/id/' + book.cover_i + '-M.jpg', 'online');
-    return info;
-  }));
+  const term = query.trim(), size = 8;
+  const googleParams = new URLSearchParams({q:term,maxResults:String(size),startIndex:String(offset),printType:'books'});
+  const openParams = new URLSearchParams({q:term,limit:String(size),offset:String(offset),fields:'key,title,author_name,cover_i,isbn,language,publisher,first_publish_year,number_of_pages_median,subject'});
+  const [google,open] = await Promise.allSettled([
+    request('https://www.googleapis.com/books/v1/volumes?'+googleParams),
+    request('https://openlibrary.org/search.json?'+openParams)
+  ]);
+  if(google.status==='rejected' && open.status==='rejected') throw new Error('lookupUnavailable');
+  const g=google.value?.items || [], o=open.value?.docs || [];
+  const books=await Promise.all([
+    ...g.filter(item=>item.volumeInfo?.title).map(async item=>{
+      const info={...volumeDetails(item),lookupId:'google:'+item.id};
+      await addCover(info,item.volumeInfo.imageLinks?.thumbnail,'online'); return info;
+    }),
+    ...o.filter(book=>book.title).map(async book=>{
+      const info={...editionFields(book.language,book.subject,null,book.number_of_pages_median),lookupId:'open:'+book.key,
+        title:book.title,author:(book.author_name||[]).join(', '),isbn:(book.isbn||[]).map(isbn13).find(Boolean)||'',
+        publisher:(book.publisher||[]).slice(0,3).join(', '),publishedDate:book.first_publish_year,subjects:(book.subject||[]).slice(0,30),dataSource:'Open Library'};
+      if(book.cover_i) await addCover(info,'https://covers.openlibrary.org/b/id/'+book.cover_i+'-M.jpg','online'); return info;
+    })
+  ]);
+  return {books,hasMore:g.length===size || o.length===size};
+}
+export async function searchBookMetadata(query) {
+  return (await searchBookMetadataPage(query)).books;
 }
 
 async function findEdition(isbn) {
