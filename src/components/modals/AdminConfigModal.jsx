@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { libraryApi } from '../../native/libraryApi';
 
-export default function AdminConfigModal({ type, config, onClose, onSuccess }) {
+export default function AdminConfigModal({ type, config, records = [], onClose, onSuccess }) {
   const { t, language } = useTranslation();
   const [editing,setEditing]=useState('');
   const [notice,setNotice]=useState('');
@@ -14,7 +14,9 @@ export default function AdminConfigModal({ type, config, onClose, onSuccess }) {
   const existingItems = (config && config[configKey]) || [];
   const typeLabel = ({ Category: t('legacy.Category'), Location: t('legacy.Location'), Current_Status: t('legacy.Status'), Current_Statuses: t('legacy.Status'), Initial_Status: t('legacy.Initial Status') })[type] || type.replace('_', ' ');
   const handleDelete = (item) => {
-    if (!window.confirm(t('legacy.Remove {{item}} from {{type}} options?', { item, type: typeLabel }))) return;
+    const used = configKey === 'categories' ? records.filter(record => String(record.category || '').trim().toLowerCase() === item.trim().toLowerCase()).length : 0;
+    const warning = used ? l('This genre is used by '+used+' records. Removing the option will retain their existing genre. Continue?', 'हा प्रकार '+used+' नोंदींमध्ये वापरला आहे. त्यांचा विद्यमान प्रकार कायम राहील. पुढे जायचे?', 'यह विधा '+used+' रिकॉर्ड में है। उनकी मौजूदा विधा बनी रहेगी। जारी रखें?') : t('legacy.Remove {{item}} from {{type}} options?', { item, type: typeLabel });
+    if (!window.confirm(warning)) return;
     setSaving(true);
     libraryApi.deleteAdminConfigItem(type, item)
       .then(onSuccess)
