@@ -1,5 +1,4 @@
 import { catalogCategories, canonicalCategory, categoryLabel } from '../genres';
-import { catalogCategories } from '../genres';
 import { mergeEditionTags } from '../editionFields';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
