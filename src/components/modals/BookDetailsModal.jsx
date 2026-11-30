@@ -1,3 +1,4 @@
+import EditionDetails from './EditionDetails';
 import { displayValue } from '../../i18n';
 import CoverPreview from '../CoverPreview';
 import { compactCover } from '../../coverImage';
@@ -104,6 +105,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
       const result = await lookupEdition(code);
       if (lookupId.current !== id) return;
       if (result) {
+        setRetrievedEdition(result);
         if (editionLanguages.includes(result.language) && !edited.current.has('language')) setLanguage(value => value || result.language);
         if (result.category && !edited.current.has('category')) setCategory(value => value || canonicalCategory(result.category));
         if (result.amount != null && !edited.current.has('amount')) setAmount(value => value === '' ? String(result.amount) : value);
@@ -118,6 +120,8 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
       if (lookupId.current === id) setFeedback('offline');
     }
   }
+  const [showEditionDetails, setShowEditionDetails] = useState(false);
+  const [retrievedEdition, setRetrievedEdition] = useState(null);
   const [title, setTitle] = useState(initial.title || '');
   const [author, setAuthor] = useState(initial.author || '');
   const [category, setCategory] = useState(initial.category || '');
@@ -132,10 +136,10 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    const handleKeyDown = (e) => { if (e.key === 'Escape' && !preview) onClose(); };
+    const handleKeyDown = (e) => { if (e.key === 'Escape' && !preview && !showEditionDetails) onClose(); };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, preview]);
+  }, [onClose, preview, showEditionDetails]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -201,6 +205,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
           <i aria-hidden="true" className="fa-solid fa-camera text-xl" /><span className="sr-only">{t('meta.takePhoto')}</span>
         </button>
       </div>}
+      {showEditionDetails && retrievedEdition && <EditionDetails edition={retrievedEdition} onClose={()=>setShowEditionDetails(false)}/>}
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-xl space-y-3 px-3 py-4">
@@ -216,24 +221,30 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
               {feedback && <p role="status" className={['found','loading'].includes(feedback) ? 'edition-found flex items-center gap-2' : 'text-sm text-slate-700'}>
                 {feedback === 'found' && <i className="fa-regular fa-circle-check" />}{feedback === 'loading' && <i aria-hidden="true" className="fa-solid fa-spinner fa-spin" />}
                 {feedback === 'loading' ? t('meta.loadingBook') : t((['invalid', 'camera'].includes(feedback) ? 'shelf.' : 'meta.') + feedback)}
-              </p>}
+              {feedback === 'found' && <button type="button" className="ml-auto shrink-0 rounded-lg border border-teal-300 px-2 py-1 text-xs font-bold" onClick={()=>setShowEditionDetails(true)}>{uiLanguage === 'mr' ? 'तपशील पहा' : uiLanguage === 'hi' ? 'विवरण देखें' : 'See details'}</button>}</p>}
             </section>
 
             <section className="edition-card">
-              <div className="flex items-center gap-3">
+              <div className="flex items-start gap-3"><div className="min-w-0 flex-1 space-y-2">
+              <label className="edition-field">{t('legacy.Book Title')} *
+                <input type="text" required={!isbn13(isbn)} value={title} onChange={edit('title', setTitle)} />
+              </label>
+              <label className="edition-field">{t('legacy.Author')}
+                <input list="book-entry-authors" value={author} onChange={edit('author', setAuthor)} />
+              </label>
+</div>
+              <div className="flex w-24 shrink-0 flex-col items-center gap-2">
                 {cover.data ? <button type="button" onClick={() => setPreview(true)} aria-label={t('meta.previewCover')} className="shrink-0">
                   <img alt="" className="h-24 w-16 rounded-lg object-contain" src={cover.data} />
                 </button> : <div className="grid h-24 w-16 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700" aria-hidden="true"><i className="fa-solid fa-book" /></div>}
                 <div className="min-w-0 space-y-2">
-                  <p className="font-bold text-slate-800">{t('meta.bookCover')}</p>
-                  {cover.data && <p className="break-words text-xs text-slate-600">{fetchedCover ? t(cover.source === 'isbn' ? 'meta.coverSource' : 'meta.onlineCover') : cover.name}</p>}
-                  {!fetchedCover && <div className="flex flex-wrap gap-2">
+                  {<div className="flex flex-wrap gap-2">
                     <button type="button" disabled={coverBusy} onClick={openCoverCamera}
                       className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-teal-700 px-2 text-sm font-bold text-teal-800">
-                      <i className="fa-solid fa-camera" />{t('meta.takePhoto')}
+                      <i className="fa-solid fa-camera" /><span className="sr-only">{t('meta.takePhoto')}</span>
                     </button>
                     <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-teal-700 px-2 text-sm font-bold text-teal-800 focus-within:ring-2 focus-within:ring-teal-500">
-                      <i className="fa-regular fa-image" />{t('meta.gallery')}
+                      <i className="fa-regular fa-image" /><span className="sr-only">{t('meta.gallery')}</span>
                       <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={coverBusy} onChange={async e => {
                         const file = e.target.files?.[0]; e.target.value = '';
                         if (!file) return;
@@ -255,12 +266,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                   </div>}
                 </div>
               </div>
-              <label className="edition-field">{t('legacy.Book Title')} *
-                <input type="text" required={!isbn13(isbn)} value={title} onChange={edit('title', setTitle)} />
-              </label>
-              <label className="edition-field">{t('legacy.Author')}
-                <input list="book-entry-authors" value={author} onChange={edit('author', setAuthor)} />
-              </label>
+</div>
               <datalist id="book-entry-authors">{authors.map(name => <option key={name} value={name} />)}</datalist>
               <div className="grid grid-cols-2 gap-2">
                 <label className="edition-field">{t('legacy.Category')}
@@ -288,7 +294,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
               <div>
                 <label htmlFor="book-tag-entry" className="edition-field">{t('meta.tags')}</label>
                 <div className="edition-tags">
-                  {tags.map(tag => <button key={tag} type="button" className="rounded-full bg-teal-100 px-2 py-1 text-sm text-teal-900" aria-label={t('meta.removeTag', { tag })}
+                  {tags.map(tag => <button key={tag} type="button" className="rounded-full bg-teal-100 px-2 py-[3px] text-[11px] text-teal-900" aria-label={t('meta.removeTag', { tag })}
                     onClick={() => setTags(value => value.filter(item => item !== tag))}>{tag} <i aria-hidden="true" className="fa-solid fa-xmark" /></button>)}
                   <input id="book-tag-entry" value={tagDraft} placeholder={tags.length ? '' : t('meta.tagPlaceholder')} onBlur={() => { if (tagDraft.trim()) addTags(tagDraft); }}
                     onChange={e => {
