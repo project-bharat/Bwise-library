@@ -1,3 +1,4 @@
+import { compactCover } from '../../coverImage';
 import EditionDetails from './EditionDetails';
 import { displayValue } from '../../i18n';
 import { editionLanguages, mergeEditionTags } from '../../editionFields';
@@ -20,6 +21,8 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
   const [isbn, setIsbn] = useState(initial.isbn || '');
   const [lookupStatus, setLookupStatus] = useState('');
   const [edition, setEdition] = useState(initial);
+  const [coverBusy,setCoverBusy]=useState(false);
+  const coverInput=async e=>{const file=e.target.files?.[0];if(!file)return;setCoverBusy(true);try{const data=await compactCover(file);setEdition(old=>({...old,coverData:data,coverSource:'manual'}));}catch{setLookupStatus('coverError');}finally{setCoverBusy(false);e.target.value='';}};
   const lookupId = useRef(0);
   useEffect(() => () => { lookupId.current++; }, []);
 
@@ -38,7 +41,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
       const code = isbn13(value);
       if (!code) { setLookupStatus('invalid'); return; }
       setIsbn(code);
-      if (code !== isbn13(isbn)) setEdition({ tags: initial.tags });
+      if (code !== isbn13(isbn)) setEdition(old=>({tags:initial.tags,...(old.coverSource==='manual'?{coverData:old.coverData,coverSource:'manual'}:{})}));
       await findEdition(code);
     } catch {
       setLookupStatus('camera');
@@ -55,7 +58,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
       if (id !== lookupId.current) return;
       setLookupStatus(result ? 'found' : 'missing');
       if (!result) return;
-      setEdition(value => ({ ...value, ...result, tags: mergeEditionTags(value.tags, result.tags) }));
+      setEdition(value => ({ ...value, ...result, ...(value.coverSource==='manual'?{coverData:value.coverData,coverSource:'manual'}:{}), tags: mergeEditionTags(value.tags, result.tags) }));
       if (!edited.current.has('title')) setTitle(value => value.trim() || result.title);
       if (!edited.current.has('author')) setAuthor(value => value.trim() || result.author);
       if (result.category && !edited.current.has('category')) setCategory(value => value || canonicalCategory(result.category));
@@ -78,10 +81,10 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    const handleKeyDown = (e) => { if (e.key === 'Escape') onClose(); };
+    const handleKeyDown = (e) => { if (e.key === 'Escape' && !showEditionDetails) onClose(); };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, showEditionDetails]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -146,7 +149,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
               <label htmlFor="wish-author">{t('legacy.Author')}</label>
               <datalist id="wishlist-authors">{authors.map(name => <option key={name} value={name} />)}</datalist><input list="wishlist-authors" type="text" id="wish-author" value={author} onChange={edit('author', setAuthor)} placeholder={t('legacy.Author name')} />
             </div>
-</div><div className="grid h-28 w-20 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700">{edition.coverData ? <img src={edition.coverData} alt="" className="h-full w-full rounded-lg object-contain"/> : <i className="fa-solid fa-book"/>}</div></div>
+</div><div className="flex w-24 shrink-0 flex-col items-center gap-2 rounded-lg bg-teal-50 p-1 text-teal-700">{edition.coverData ? <img src={edition.coverData} alt="" className="h-28 w-full rounded-lg object-contain"/> : <i className="fa-solid fa-book grid h-28 place-items-center"/>}<div className="flex gap-2">{[true,false].map(camera=><label key={String(camera)} className="grid h-9 w-9 cursor-pointer place-items-center rounded-lg bg-white" aria-label={t(camera?"meta.takePhoto":"meta.gallery")}><i className={camera?"fa-solid fa-camera":"fa-solid fa-image"}/><input type="file" accept="image/*" capture={camera?"environment":undefined} disabled={coverBusy} onChange={coverInput} className="sr-only"/></label>)}</div></div></div>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="wish-category">{t('legacy.Category')}</label>
