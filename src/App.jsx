@@ -731,6 +731,19 @@ export default function App() {
     return () => { active = false; if (listener) listener.remove(); };
   }, []);
 
+  if (!bootSplash && splashMinElapsed && setup) return <>
+    <input type="file" accept="*/*,.json,.csv,application/json,text/csv,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('year.import')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
+    <FirstRunSetup step={setup} onFinish={finishSetup} onQuickStart={action => {
+        localStorage.setItem("bwise-first-run-complete", "1"); setSetup("");
+        if (action === "book") { setActiveTab("books"); setBookModal({isNew:true,book:{}}); }
+        if (action === "restore" && backupFileInputRef.current) { backupFileInputRef.current.value = ""; backupFileInputRef.current.click(); }
+        if (action === "premium" || action === "drive") { setPremiumQuickStart(true); setAccountModal(true); }
+      }} onChooseLanguage={code => {
+        handleLanguageChange(code);
+        setSetup(setup === 'language-change' ? '' : 'permissions');
+      }} />
+  </>;
+
   return (
     <div className="min-h-screen max-w-xl mx-auto flex flex-col justify-between relative shadow-2xl bg-alabaster m-0 p-0 border-0 overflow-x-hidden">
       {(bootSplash || !splashMinElapsed) && (
@@ -740,16 +753,6 @@ export default function App() {
           <div className="absolute bottom-[calc(2.5rem+var(--safe-bottom))] text-white/65 text-[10px] tracking-widest uppercase">{t('legacy.B-wise Library')}</div>
         </div>
       )}
-
-      {!bootSplash && splashMinElapsed && setup && <FirstRunSetup step={setup} onFinish={finishSetup} onQuickStart={action => {
-        localStorage.setItem("bwise-first-run-complete", "1"); setSetup("");
-        if (action === "book") { setActiveTab("books"); setBookModal({isNew:true,book:{}}); }
-        if (action === "restore" && backupFileInputRef.current) { backupFileInputRef.current.value = ""; backupFileInputRef.current.click(); }
-        if (action === "premium") { setPremiumQuickStart(true); setAccountModal(true); }
-      }} onChooseLanguage={code => {
-        handleLanguageChange(code);
-        setSetup(setup === 'language-change' ? '' : 'permissions');
-      }} />}
 
       {/* Status Toast: Bottom Notification Pill with High Contrast Badging */}
       {loadingState.visible && (
