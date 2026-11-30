@@ -120,10 +120,10 @@ export default function ReadingYear({ books, completions, readingGoal, monthlyRe
       </div>
     </section>
     <div className="grid gap-2 sm:grid-cols-2">
-      {[[authors, 'meta.author', 'author', 'user'], [genres, 'year.genre', 'category', 'bookmark']].map(([counts, label, type, icon]) => counts.size > 0 && <div key={type} className="rounded-xl bg-white p-3">
-        <h2 className="flex items-center gap-2 font-black text-forest"><i aria-hidden="true" className={`fa-solid fa-${icon}`} />{t(label)}</h2>
-        {leaders(counts).map(name => <button key={name} className="mb-2 mr-2 inline-flex min-h-10 items-center rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-left text-sm font-bold text-forest hover:bg-teal-100" onClick={() => onOpenBooks(type, name)}>
-          {type === 'category' ? categoryLabel(name) : name}
+      {[[authors, 'meta.author', 'author', 'user'], [genres, 'year.genre', 'category', 'bookmark']].map(([counts, label, type, icon]) => counts.size > 0 && <div key={type} className="rounded-xl bg-white p-4">
+        <h2 className="mb-4 flex items-center gap-2 font-black text-forest"><i aria-hidden="true" className={`fa-solid fa-${icon}`} />{t(label)}</h2>
+        {leaders(counts).map(name => <button key={name} className="mb-2 mr-2 inline-flex items-center rounded-full border border-teal-200 bg-teal-50 px-3.5 py-[5px] text-left text-[13px] leading-[1.2] font-bold text-forest hover:bg-teal-100" onClick={() => onOpenBooks(type, name)}>
+          {type === 'category' ? categoryLabel(name, language) : name}
         </button>)}
       </div>)}
     </div>
