@@ -598,6 +598,7 @@ export default function App() {
       .then(payload => {
         setAppData(payload);
         triggerStatus('Restored successfully!', true);
+        if (setup) { localStorage.setItem('bwise-first-run-complete','1'); setSetup(''); }
       })
       .catch(error => triggerStatus(t('values.Could not restore: {{error}}', {error: error.message}), false))
       .finally(() => {
@@ -734,11 +735,48 @@ export default function App() {
   if (!bootSplash && splashMinElapsed && setup) return <>
     <input type="file" accept="*/*,.json,.csv,application/json,text/csv,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('year.import')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
     {accountModal && <div className="fixed inset-0 z-[120]"><AccountModal configured={accountConfigured} setupReason={accountSetupReason} user={accountUser} onClose={()=>{setAccountModal(false);setPremiumQuickStart(false);setSetup('quick');}} onSignIn={handleGoogleSignIn} onSignOut={handleGoogleSignOut}/></div>}
+    {restoreConfirmFile && (
+        <div className="fixed inset-0 z-[125] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-fade-in">
+          <div className="bg-white w-full max-w-sm rounded-xl p-5 shadow-2xl border border-sand/40 space-y-3">
+            <div className="flex items-center space-x-2.5 text-rose-700">
+              <i className="fa-solid fa-triangle-exclamation text-xl"></i>
+              <h3 className="text-sm font-black uppercase tracking-wide">{t('legacy.Restore Database')}</h3>
+            </div>
+            <p className="text-xs text-charcoal font-medium">
+              <b>{restoreConfirmFile.fileName}</b> · {t('values.Restoring this file will replace your library.')}
+            </p>
+            <p className="rounded-lg bg-sand/20 p-2 text-xs font-bold text-forest">
+              {t('legacy.Backup contents: {{books}} books, {{people}} readers, and {{wishlist}} wishlist items.', {
+                books: restoreConfirmFile.counts.books,
+                people: restoreConfirmFile.counts.people,
+                wishlist: restoreConfirmFile.counts.wishlist
+              })}
+            </p>
+            <p className="text-[11px] text-stone-500 italic">
+              {t('legacy.Are you sure you want to proceed with this restore operation?')}
+            </p>
+            <div className="flex items-center justify-end space-x-2 pt-2">
+              <button
+                onClick={() => { setRestoreConfirmFile(null); if (backupFileInputRef.current) backupFileInputRef.current.value = ''; }}
+                className="px-3 py-1.5 bg-stone-100 text-stone-700 text-xs font-bold rounded-lg hover:bg-stone-200 active:scale-95"
+              >
+                {t('legacy.Cancel')}
+              </button>
+              <button
+                onClick={executeRestore}
+                className="px-4 py-1.5 bg-rose-700 text-white text-xs font-black rounded-lg hover:bg-rose-800 active:scale-95 shadow-sm"
+              >
+                {t('legacy.Yes, Restore')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     <FirstRunSetup step={setup} onFinish={finishSetup} onQuickStart={action => {
+        if (action === "restore") { backupFileInputRef.current.value = ""; backupFileInputRef.current.click(); return; }
         if (action === "premium" || action === "drive") { setPremiumQuickStart(true); setAccountModal(true); return; }
         localStorage.setItem("bwise-first-run-complete", "1"); setSetup("");
         if (action === "book") { setActiveTab("books"); setBookModal({isNew:true,book:{}}); }
-        if (action === "restore" && backupFileInputRef.current) { backupFileInputRef.current.value = ""; backupFileInputRef.current.click(); }
       }} onChooseLanguage={code => {
         handleLanguageChange(code);
         setSetup(setup === 'language-change' ? '' : 'permissions');
