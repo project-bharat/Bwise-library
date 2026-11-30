@@ -1198,20 +1198,11 @@ export default function App() {
 
                 return (
                   <>
-                    <div className="flex min-h-12 items-center gap-2 rounded-xl border border-teal-100 bg-white px-3 py-2">
-                      <button type="button" aria-label={t('wishlist.filterAll')} title={t('wishlist.filterAll')} onClick={() => setWishlistFilter('ALL')}
-                        className={`h-9 w-9 shrink-0 rounded-lg ${wishlistFilter === 'ALL' ? 'bg-forest text-white' : 'bg-teal-50 text-forest'}`}>
-                        <i aria-hidden="true" className="fa-solid fa-filter" />
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <span className="block text-xs font-bold text-forest">{t('ui.possession')}</span>
-                        <span className="block truncate text-[10px] text-slate-500">{wishlistFilter === 'ALL' ? t('wishlist.filterAll') : wishlistFilter === 'IN_POSSESSION' ? t('wishlist.filterOwned') : t('wishlist.filterNotOwned')}</span>
-                      </div>
-                      <div role="group" aria-label={t('ui.possession')} className="flex shrink-0 items-center rounded-full border border-teal-200 bg-teal-50 p-1">
-                        <button type="button" aria-pressed={wishlistFilter === 'NOT_IN_POSSESSION'} onClick={() => setWishlistFilter('NOT_IN_POSSESSION')}
-                          className={`rounded-full px-2 py-1 text-xs font-bold ${wishlistFilter === 'NOT_IN_POSSESSION' ? 'bg-forest text-white' : 'text-forest'}`}>{t('ui.no')}</button>
-                        <button type="button" aria-pressed={wishlistFilter === 'IN_POSSESSION'} onClick={() => setWishlistFilter('IN_POSSESSION')}
-                          className={`rounded-full px-2 py-1 text-xs font-bold ${wishlistFilter === 'IN_POSSESSION' ? 'bg-forest text-white' : 'text-forest'}`}>{t('ui.yes')}</button>
+                    <div className="flex items-center justify-end gap-2 py-2">
+                      <span className="text-xs font-bold text-forest">{language === 'mr' ? 'ताबा स्थिती' : language === 'hi' ? 'कब्जे की स्थिति' : 'Possession Status'}</span>
+                      <div role="group" aria-label={t('ui.possession')} className="relative flex w-28 rounded-full bg-teal-100 p-1">
+                        <span aria-hidden="true" className={`absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full transition-transform duration-200 ${wishlistFilter === 'ALL' ? 'opacity-0' : wishlistFilter === 'IN_POSSESSION' ? 'translate-x-full bg-teal-600' : 'bg-forest'}`} />
+                        {['NOT_IN_POSSESSION','IN_POSSESSION'].map((value,i) => <button key={value} type="button" aria-pressed={wishlistFilter === value} onClick={() => setWishlistFilter(wishlistFilter === value ? 'ALL' : value)} className={`relative z-10 flex-1 rounded-full py-1.5 text-xs font-bold ${wishlistFilter === value ? 'text-white' : 'text-forest'}`}>{t(i ? 'ui.yes' : 'ui.no')}</button>)}
                       </div>
                       <span className="min-w-7 rounded-full bg-forest px-2 py-1 text-center text-xs font-bold text-white">{formatKpiNumber(filteredWishlist.length)}</span>
                     </div>
