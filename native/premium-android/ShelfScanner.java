@@ -32,6 +32,24 @@ public class ShelfScanner extends Plugin {
         checkPermissions(call);
     }
 
+    @PluginMethod public void takeCoverPhoto(PluginCall call) {
+        android.content.Intent intent = new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+        try { startActivityForResult(call, intent, "coverFinished"); }
+        catch (Exception e) { call.reject("cameraUnavailable"); }
+    }
+    @ActivityCallback private void coverFinished(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject response = new JSObject();
+        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null && result.getData().getExtras() != null) {
+            Object photo = result.getData().getExtras().get("data");
+            if (photo instanceof android.graphics.Bitmap) {
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                ((android.graphics.Bitmap) photo).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, bytes);
+                response.put("data", "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP));
+            } else { call.reject("cameraUnavailable"); return; }
+        }
+        call.resolve(response);
+    }
     @PluginMethod public void scan(PluginCall call) {
         ScanOptions options = new ScanOptions();
         options.setCaptureActivity(PortraitShelfCapture.class);
