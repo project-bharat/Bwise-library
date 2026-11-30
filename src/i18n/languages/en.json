@@ -14,7 +14,9 @@
     "camera": "Camera",
     "cameraDetail": "Scan ISBN barcodes.",
     "continue": "Continue",
-    "skip": "Skip"
+    "skip": "Skip",
+    "alarms": "Alarms & reminders",
+    "alarmsDetail": "Allow exact alarms for scheduled book return reminders."
   },
   "meta": {
     "onlineCover": "Online cover",
@@ -43,7 +45,8 @@
     "tagPlaceholder": "Separate tags with commas",
     "removeTag": "Remove {{tag}}",
     "cancel": "Cancel",
-    "price": "Price (₹)"
+    "price": "Price (₹)",
+    "loadingBook": "Looking up Book Data..."
   },
   "shelf": {
     "title": "Scan Books",
@@ -62,8 +65,21 @@
     "copy": "Add another copy",
     "none": "No matching copy in your saved library. For an ISBN, open New Book Entry to look up edition details online."
   },
-  "reports": {"title":"Reports","catalog":"Full Book Catalog","status":"Book Status Report","borrowed":"Borrowed Books Report","summary":"Library Summary","wishlist":"Wishlist","backup":"Local & Cloud Backup","add":"Add Book to Wishlist"},
-  "custody": {"lender":"Lender","borrowedFrom":"Borrowed from","returnedTo":"Returned to"},
+  "reports": {
+    "title": "Reports",
+    "catalog": "Full Book Catalog",
+    "status": "Book Status Report",
+    "borrowed": "Borrowed Books Report",
+    "summary": "Library Summary",
+    "wishlist": "Wishlist",
+    "backup": "Local & Cloud Backup",
+    "add": "Add Book to Wishlist"
+  },
+  "custody": {
+    "lender": "Lender",
+    "borrowedFrom": "Borrowed from",
+    "returnedTo": "Returned to"
+  },
   "year": {
     "years": "Years",
     "annual": "Annual",
@@ -602,7 +618,8 @@
     "Overdue and due today · {{count}}": "Overdue and due today · {{count}}",
     "Overdue · {{date}}": "Overdue · {{date}}",
     "WhatsApp due reminder": "Hi {{reader}}, \"{{title}}\" borrowed from my library is due today ({{dueDate}}). Please return it when convenient. Thank you!",
-    "WhatsApp overdue reminder": "Hi {{reader}}, \"{{title}}\" borrowed from my library was due on {{dueDate}}. Please return it when convenient. Thank you!"
+    "WhatsApp overdue reminder": "Hi {{reader}}, \"{{title}}\" borrowed from my library was due on {{dueDate}}. Please return it when convenient. Thank you!",
+    "RECEIVED GIFT": "Received Gift"
   },
   "progress": {
     "tab": "Progress",
@@ -669,5 +686,12 @@
     "No loans": "No loans",
     "No phone": "No phone number on record.",
     "Reader missing": "Reader profile missing for {{name}}."
+  },
+  "ui": {
+    "more": "More",
+    "change": "Change",
+    "possession": "Possession",
+    "yes": "Yes",
+    "no": "No"
   }
 }
