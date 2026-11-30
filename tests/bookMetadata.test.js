@@ -24,6 +24,8 @@ test('ISBN lookup merges partial providers and preserves authoritative fields', 
   assert.deepEqual(result, {
     isbn, title: 'Google title', author: 'Google author', category: 'Historical',
     language: 'Marathi', pageCount: 240, amount: 100, tags: ['Unmapped subject'],
+    dataSource: 'Google Books / Open Library', listPrice: '100 INR', subjects: [],
+    subtitle: undefined, publisher: undefined, publishedDate: undefined, description: undefined,
   });
 });
 
