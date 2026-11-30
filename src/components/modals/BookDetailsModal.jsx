@@ -1,3 +1,4 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import EditionDetails from './EditionDetails';
 import { displayValue } from '../../i18n';
 import CoverPreview from '../CoverPreview';
@@ -37,6 +38,8 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
   const fetchedCover = ['isbn', 'online'].includes(cover.source);
   const [pageCount, setPageCount] = useState(initial.pageCount ?? '');
   const [coverBusy, setCoverBusy] = useState(false);
+  const [changeCover,setChangeCover]=useState(false);
+  const coverLabel=cover.source==='manual'?(cover.name||t('meta.takePhoto')):(cover.source==='isbn'||cover.source==='online'?'ISBN / Online':cover.name);
   const [cameraOpen, setCameraOpen] = useState(false);
   const cameraVideo = useRef(null);
   const cameraStream = useRef(null);
@@ -55,6 +58,10 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
     }
   }, [cameraOpen]);
   async function openCoverCamera() {
+    if (Capacitor.isNativePlatform()) {
+      setCoverBusy(true);
+      try { const result=await registerPlugin('ShelfScanner').takeCoverPhoto(); if(result.data){setCover({data:result.data,source:'manual',name:'Camera.jpg'});setChangeCover(false);} } catch {setFeedback('coverError');} finally {setCoverBusy(false);} return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       cameraFallback.current?.click();
       return;
@@ -238,7 +245,9 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                   <img alt="" className="h-24 w-16 rounded-lg object-contain" src={cover.data} />
                 </button> : <div className="grid h-24 w-16 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700" aria-hidden="true"><i className="fa-solid fa-book" /></div>}
                 <div className="min-w-0 space-y-2">
-                  {<div className="flex flex-wrap gap-2">
+                  {cover.data && <p title={coverLabel} className="w-20 truncate text-center text-[10px] text-slate-500">{coverLabel}</p>}
+                  {!fetchedCover && cover.data && !changeCover && <button type="button" className="text-xs font-bold text-teal-800" onClick={()=>setChangeCover(true)}>{uiLanguage==='mr'?'मुखपृष्ठ बदला':uiLanguage==='hi'?'कवर बदलें':'Change Cover'}</button>}
+                  {!fetchedCover && (!cover.data || changeCover) && <div className="flex flex-wrap gap-2">
                     <button type="button" disabled={coverBusy} onClick={openCoverCamera}
                       className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-teal-700 px-2 text-sm font-bold text-teal-800">
                       <i className="fa-solid fa-camera" /><span className="sr-only">{t('meta.takePhoto')}</span>
@@ -249,7 +258,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                         const file = e.target.files?.[0]; e.target.value = '';
                         if (!file) return;
                         setCoverBusy(true);
-                        try { setCover({ data: await compactCover(file), source: 'manual', name: file.name }); }
+                        try { setCover({ data: await compactCover(file), source: 'manual', name: file.name }); setChangeCover(false); }
                         catch { setFeedback('coverError'); }
                         finally { setCoverBusy(false); }
                       }} />
