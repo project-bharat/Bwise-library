@@ -1,3 +1,4 @@
+import EditionDetails from './EditionDetails';
 import { displayValue } from '../../i18n';
 import { editionLanguages, mergeEditionTags } from '../../editionFields';
 import { canScan, scanEdition } from '../../native/shelfScanner';
@@ -11,6 +12,7 @@ import { libraryApi } from '../../native/libraryApi';
 // Dedicated Bookstore Wishlist Modal: Displays Initial & {t('legacy.Current Status')} ONLY when user chooses In Possession
 export default function WishlistFormModal({ authors = [], isNew, initial, config, onClose, onSuccess }) {
   const { t, language: uiLanguage } = useTranslation();
+  const [showEditionDetails, setShowEditionDetails] = useState(false);
   const [title, setTitle] = useState(initial.title || '');
   const [author, setAuthor] = useState(initial.author || '');
   const [category, setCategory] = useState(initial.category || '');
@@ -122,7 +124,8 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
           {canScan && <button type="button" disabled={scanning} className="edition-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
           <button type="button" onClick={onClose} className="h-10 w-8 shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
         </header>
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+        {showEditionDetails && edition && <EditionDetails edition={edition} onClose={()=>setShowEditionDetails(false)}/>}
+      <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
           <div className="wishlist-edition space-y-3 overflow-y-auto p-4">
             <div className="flex items-end gap-2">
               <label className="edition-field flex-1">ISBN<input value={isbn} onChange={event => {
@@ -133,7 +136,8 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
               }} /></label>
               <button type="button" disabled={!isbn13(isbn) || lookupStatus === 'loading'} className="edition-submit gap-2 px-3" onClick={() => findEdition(isbn)}><i className="fa-solid fa-magnifying-glass" />{t('meta.lookup')}</button>
             </div>
-            {lookupStatus && <p role="status" className={['found','loading'].includes(lookupStatus) ? 'edition-found flex items-center gap-2' : 'text-sm text-slate-700'}>{lookupStatus === 'found' && <i className="fa-regular fa-circle-check" />}{lookupStatus === 'loading' && <i aria-hidden="true" className="fa-solid fa-spinner fa-spin" />}{lookupStatus === 'loading' ? t('meta.loadingBook') : t((['camera', 'invalid'].includes(lookupStatus) ? 'shelf.' : 'meta.') + lookupStatus)}</p>}
+            {lookupStatus && <p role="status" className={['found','loading'].includes(lookupStatus) ? 'edition-found flex items-center gap-2' : 'text-sm text-slate-700'}>{lookupStatus === 'found' && <i className="fa-regular fa-circle-check" />}{lookupStatus === 'loading' && <i aria-hidden="true" className="fa-solid fa-spinner fa-spin" />}{lookupStatus === 'loading' ? t('meta.loadingBook') : t((['camera', 'invalid'].includes(lookupStatus) ? 'shelf.' : 'meta.') + lookupStatus)}{lookupStatus === 'found' && <button type="button" className="ml-auto shrink-0 rounded-lg border border-teal-300 px-2 py-1 text-xs font-bold" onClick={()=>setShowEditionDetails(true)}>{uiLanguage === 'mr' ? 'तपशील पहा' : uiLanguage === 'hi' ? 'विवरण देखें' : 'See details'}</button>}</p>}
+            <div className="flex items-start gap-3"><div className="min-w-0 flex-1 space-y-2">
             <div>
               <label htmlFor="wish-title">{t('legacy.Book Title')} *</label>
               <input type="text" required id="wish-title" value={title} onChange={edit('title', setTitle)} placeholder={t('legacy.Book title example')} />
@@ -142,6 +146,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
               <label htmlFor="wish-author">{t('legacy.Author')}</label>
               <datalist id="wishlist-authors">{authors.map(name => <option key={name} value={name} />)}</datalist><input list="wishlist-authors" type="text" id="wish-author" value={author} onChange={edit('author', setAuthor)} placeholder={t('legacy.Author name')} />
             </div>
+</div><div className="grid h-28 w-20 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700">{edition.coverData ? <img src={edition.coverData} alt="" className="h-full w-full rounded-lg object-contain"/> : <i className="fa-solid fa-book"/>}</div></div>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="wish-category">{t('legacy.Category')}</label>
