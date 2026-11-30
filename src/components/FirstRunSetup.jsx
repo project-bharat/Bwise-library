@@ -10,6 +10,11 @@ export default function FirstRunSetup({ step, onChooseLanguage, onFinish }) {
   const [busy, setBusy] = useState(false);
   const permissions = [
     ['notifications', 'bell', () => LocalNotifications.requestPermissions()],
+    ['alarms', 'clock', async () => {
+      if (typeof LocalNotifications.checkExactNotificationSetting !== 'function') return;
+      const permission = await LocalNotifications.checkExactNotificationSetting();
+      if (permission.exact_alarm !== 'granted' && typeof LocalNotifications.changeExactNotificationSetting === 'function') await LocalNotifications.changeExactNotificationSetting();
+    }],
     ['contacts', 'address-book', requestContactsPermission],
     ['camera', 'camera', requestScannerPermission],
   ];
@@ -41,7 +46,7 @@ export default function FirstRunSetup({ step, onChooseLanguage, onFinish }) {
   }
 
   return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 pt-[var(--safe-top)]">
-    <section role="dialog" aria-modal="true" aria-labelledby="setup-permissions" className="max-h-full w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pt-5 pb-[calc(1.25rem+var(--safe-bottom))]">
+    <section role="dialog" aria-modal="true" aria-labelledby="setup-permissions" className="permissions-sheet max-h-full w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pt-5 pb-[calc(1.25rem+var(--safe-bottom))]">
       <h2 id="setup-permissions" className="text-xl font-black text-forest">{t('setup.permissions')}</h2>
       <p className="mt-1 text-sm text-slate-600">{t('setup.explanation')}</p>
       <ul className="my-3 divide-y divide-slate-200">
