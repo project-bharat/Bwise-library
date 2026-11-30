@@ -9,6 +9,16 @@ const legacy = {
   Science: ['विज्ञान', 'विज्ञान'], Fiction: ['काल्पनिक साहित्य', 'कथा साहित्य']
 };
 export function categoryLabel(value, language = getLanguage()) {
+  value = canonicalCategory(value);
   if (language === 'en') return value;
   return genres[value]?.[language] || legacy[value]?.[language === 'mr' ? 0 : 1] || value;
+}
+
+export function canonicalCategory(value) {
+  const name = String(value || '').trim();
+  if (catalogCategories.includes(name)) return name;
+  return catalogCategories.find(key => ['mr','hi'].some(lang => genres[key]?.[lang] === name)) || name;
+}
+export function categoriesForDisplay(values = [], language = getLanguage()) {
+  return [...new Set(values.map(canonicalCategory).filter(Boolean))].sort((a,b) => categoryLabel(a,language).localeCompare(categoryLabel(b,language), language));
 }
