@@ -1368,8 +1368,8 @@ export default function App() {
                     <thead className="bg-moss text-white uppercase font-bold text-[9px] tracking-wider">
                       <tr>
                         <th className="px-3 py-2">{t('legacy.Reader Name')}</th>
-                        <th className="w-[5.25rem] px-2 py-2 text-center">{t('legacy.Books')}</th>
-                        <th className="w-[6.75rem] px-2 py-2 text-right no-print">{t('legacy.Action')}</th>
+                        <th className="w-[4rem] px-1 py-2 text-center">{t('legacy.Books')}</th>
+                        <th className="w-[8.25rem] px-2 py-2 text-right no-print">{t('legacy.Action')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-sand/30 font-medium text-charcoal">
@@ -1411,20 +1411,20 @@ export default function App() {
                               <td className="px-2 py-2.5 text-right no-print">
                                 <div className="flex items-center justify-end gap-1" onClick={event => event.stopPropagation()}>
                                   {p.phone && (
-                                    <button onClick={() => handleDirectDial(p.phone)} className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-emerald-100 text-xs text-emerald-700 active:scale-90" title={t('legacy.Call')}>
+                                    <button onClick={() => handleDirectDial(p.phone)} className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-emerald-100 text-xs text-emerald-700 active:scale-90" title={t('legacy.Call')}>
                                       <i className="fa-solid fa-phone"></i>
                                     </button>
                                   )}
                                   <button
                                     onClick={() => setPersonModal({ isNew: false, person: p })}
-                                    className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-teal-100 text-xs text-forest active:scale-90"
+                                    className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-teal-100 text-xs text-forest active:scale-90"
                                     title={t('legacy.Edit reader profile')}
                                   >
                                     <i className="fa-solid fa-pen"></i>
                                   </button>
                                   <button
                                     onClick={() => handleDeletePerson(p.name)}
-                                    className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-rose-100 text-xs text-rose-700 active:scale-90"
+                                    className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-rose-100 text-xs text-rose-700 active:scale-90"
                                     title={t('legacy.Delete reader')}
                                   >
                                     <i className="fa-solid fa-trash"></i>
