@@ -63,6 +63,17 @@ public class PortraitShelfCapture extends CaptureActivity {
                 p.setStrokeWidth(dp(1)); c.drawLine(m,getHeight()/2f,w,getHeight()/2f,p);
             }
         },new FrameLayout.LayoutParams(-1,-1));
+        frame.setOnClickListener(v -> {
+            if (!scanner.getBarcodeView().isPreviewActive()) return;
+            // Restart continuous autofocus without changing the active decode callback.
+            scanner.changeCameraParameters(params -> {
+                java.util.List<String> modes=params.getSupportedFocusModes();
+                if(modes!=null && modes.contains(android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE))
+                    params.setFocusMode(android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);
+                return params;
+            });
+            frame.animate().alpha(0.8f).setDuration(80).withEndAction(()->frame.animate().alpha(1f).setDuration(120).start()).start();
+        });
         LinearLayout actions=new LinearLayout(this); actions.setGravity(Gravity.CENTER); actions.setPadding(0,dp(20),0,0); root.addView(actions);
         addAction(actions,"▧",label("Upload ISBN","गॅलरीमधून अपलोड","गैलरी से अपलोड"),v-> {
             Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT); pick.setType("image/*"); pick.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(pick,42);
