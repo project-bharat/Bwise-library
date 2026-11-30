@@ -225,3 +225,9 @@ else:
         else:
             print('native splash: foreground has no visible artwork; retaining default')
 
+
+# Reuse the official white horizontal wordmark in the native ISBN scanner.
+scanner_logo = os.path.join(os.path.dirname(__file__), '..', 'public', 'horizontal-logo.png')
+scanner_drawable = os.path.join(res, 'drawable-nodpi')
+os.makedirs(scanner_drawable, exist_ok=True)
+shutil.copy2(scanner_logo, os.path.join(scanner_drawable, 'scanner_brand.png'))
