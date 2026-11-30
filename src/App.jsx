@@ -277,6 +277,23 @@ export default function App() {
     }
   };
 
+  const [premiumQuickStart, setPremiumQuickStart] = useState(false);
+  useEffect(() => {
+    if (!premiumQuickStart || !accountUser) return;
+    let active = true;
+    (async () => {
+      try {
+        const next = isNative() ? await libraryPremium.status() : {pro:false};
+        if (!active) return;
+        setPremiumState(next);
+        setAccountModal(false);
+        setPremiumScreen(next.pro ? 'cloud' : 'plans');
+      } catch {
+        if (active) { setAccountModal(false); setPremiumScreen('plans'); }
+      } finally { if (active) setPremiumQuickStart(false); }
+    })();
+    return () => { active = false; };
+  }, [premiumQuickStart, accountUser]);
   const handleGoogleSignIn = () => signInWithGoogle();
   const handleGoogleSignOut = () => signOutAccount();
 
@@ -728,7 +745,7 @@ export default function App() {
         localStorage.setItem("bwise-first-run-complete", "1"); setSetup("");
         if (action === "book") { setActiveTab("books"); setBookModal({isNew:true,book:{}}); }
         if (action === "restore" && backupFileInputRef.current) { backupFileInputRef.current.value = ""; backupFileInputRef.current.click(); }
-        if (action === "premium") setAccountModal(true);
+        if (action === "premium") { setPremiumQuickStart(true); setAccountModal(true); }
       }} onChooseLanguage={code => {
         handleLanguageChange(code);
         setSetup(setup === 'language-change' ? '' : 'permissions');
@@ -787,7 +804,7 @@ export default function App() {
           configured={accountConfigured}
           setupReason={accountSetupReason}
           user={accountUser}
-          onClose={() => setAccountModal(false)}
+          onClose={() => { setAccountModal(false); setPremiumQuickStart(false); }}
           onSignIn={handleGoogleSignIn}
           onSignOut={handleGoogleSignOut}
         />
