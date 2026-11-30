@@ -112,12 +112,12 @@ export default function SummaryTableCard({ id, title, badge, rows, onRowClick, o
 
       {/* Minimal Load More Button with Light Transparent Box & Border */}
       {hasMore && (
-        <div className="no-print p-2 bg-stone-50/50 border-t border-sand/30 text-center">
+        <div className="no-print flex justify-end px-3 py-1.5 bg-stone-50/50 border-t border-sand/30">
           <button
             onClick={() => setVisibleCount(prev => prev + 6)}
             className="text-[10px] font-bold text-forest hover:text-ochre bg-white/70 hover:bg-white border border-sand/60 py-1 px-3.5 rounded-full active:scale-95 transition-all shadow-xs"
           >
-            {t('legacy.Load More ({{count}}) • {{remaining}} remaining', { count: formatCount(Math.min(6, rows.length - visibleCount)), remaining: formatCount(rows.length - visibleCount) })}
+            {t('ui.more')} <i aria-hidden="true" className="fa-solid fa-chevron-right ml-1" />
           </button>
         </div>
       )}
