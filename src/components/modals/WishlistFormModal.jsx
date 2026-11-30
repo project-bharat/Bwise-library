@@ -145,7 +145,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="wish-category">{t('legacy.Category')}</label>
-                <select id="wish-category" value={category} onChange={edit('category', setCategory)}>
+                <select id="wish-category" value={canonicalCategory(category)} onChange={edit('category', setCategory)}>
                   <option value="">—</option>
                   {category && !categoriesForDisplay(config.categories || [], uiLanguage).includes(canonicalCategory(category)) && <option value={category}>{categoryLabel(category, uiLanguage)}</option>}
                   {categoriesForDisplay(config.categories || [], uiLanguage).map(c => <option key={c} value={c}>{categoryLabel(c, uiLanguage)}</option>)}
