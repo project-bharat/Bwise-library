@@ -2,6 +2,7 @@ import React from 'react';
 import SupportDeveloper from './SupportDeveloper';
 import premiumTag from '../../resources/brand/Bwise_Brand_Assets/premium/tag/png_h48/premium_tag_h48.png';
 import { useTranslation } from '../i18n/useTranslation';
+import { LANGUAGE_LABELS } from '../i18n';
 
 export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddPerson, onAddCategory, onAddLocation, onAddStatus, profile, onShelfCheck, onPremium, onCloudBackup, isPro, onReports, onExportBackup, onRestoreClick, onAccount, onCallDeveloper, displayLanguage = 'en', onLanguageChange }) {
   const { t } = useTranslation();
@@ -28,11 +29,11 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
               <i className="fa-solid fa-xmark text-lg"></i>
             </button>
           </div>
-          <div className="p-4 space-y-4 text-xs font-bold text-charcoal"><label className="flex items-center gap-2 rounded-lg border bg-white px-3 text-forest">
+          <div className="p-4 space-y-2 text-xs font-bold text-charcoal"><div className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-forest">
               <i aria-hidden="true" className="fa-solid fa-language" />
-              <select aria-label={t('legacy.App display language')} value={displayLanguage} onChange={e => onLanguageChange(e.target.value)} className="min-w-0 flex-1 bg-transparent py-2">
-                <option value="en">English</option><option value="mr">मराठी</option><option value="hi">हिन्दी</option>
-              </select></label>
+              <div className="min-w-0 flex-1"><span className="block text-[10px] text-slate-500">{t('legacy.App display language')}</span><span className="block truncate">{LANGUAGE_LABELS[displayLanguage] || 'English'}</span></div>
+              <button type="button" onClick={onLanguageChange} className="min-h-9 rounded-lg bg-teal-50 px-3 font-extrabold text-forest">{t('ui.change')}</button>
+              </div>
               <button onClick={onShelfCheck} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-barcode" />{t('shelf.title')}</button>
               <button onClick={onReports} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-file-lines" />{t('reports.title')}</button>
             <div>
@@ -55,7 +56,8 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
             </div>
             <button type="button" onClick={onPremium} className="flex w-full items-center gap-3 rounded-xl bg-gradient-to-r from-forest to-[#0A685F] p-3 text-left text-sm font-black text-white">
               <i aria-hidden="true" className="fa-solid fa-crown text-amber-200" />
-              <span className="flex-1">{t('premium.title')}</span>
+              <span className="min-w-0 flex-1">{t('premium.title')}</span>
+              <span className="shrink-0 rounded-full border border-[#B99A40] bg-[#122623] px-2 py-1 text-[9px] font-black tracking-[.16em] text-[#EAB308]">PREMIUM</span>
               <i aria-hidden="true" className="fa-solid fa-chevron-right text-xs" />
             </button>
             <div>
