@@ -2,7 +2,7 @@ import { editionFields, mergeEditionTags } from './editionFields.js';
 import { compactCover } from './coverImage.js';
 import { isbn13 } from './isbn.js';
 
-const cacheName = 'bwise-editions-v3';
+const cacheName = 'bwise-editions-v4';
 const path = (isbn, kind) => new URL('/edition-cache/' + isbn + '/' + kind, location.origin).href;
 const opening = (name = cacheName) => globalThis.caches?.open(name).catch(() => null);
 const pending = new Map();
@@ -25,6 +25,9 @@ function volumeDetails(item) {
     ...editionFields(volume.language, volume.categories, item.saleInfo?.listPrice, volume.pageCount),
     isbn: volume.industryIdentifiers?.map(id => isbn13(id.identifier)).find(Boolean) || '',
     title: volume.title,
+    subtitle: volume.subtitle, publisher: volume.publisher, publishedDate: volume.publishedDate,
+    description: volume.description, subjects: volume.categories || [], dataSource: 'Google Books',
+    listPrice: item.saleInfo?.listPrice ? item.saleInfo.listPrice.amount + ' ' + item.saleInfo.listPrice.currencyCode : '',
     author: (volume.authors || []).join(', ')
   };
 }
@@ -83,7 +86,7 @@ async function findEdition(isbn) {
     return info;
   }
   if (navigator.onLine === false) {
-    for (const name of ['bwise-editions-v2', 'bwise-editions-v1']) {
+    for (const name of ['bwise-editions-v3', 'bwise-editions-v2', 'bwise-editions-v1']) {
       const oldCache = await opening(name);
       const oldInfo = await oldCache?.match(path(isbn, 'info'));
       if (oldInfo) {
@@ -124,8 +127,12 @@ async function findEdition(isbn) {
       info.language ||= metadata.language;
       info.pageCount ||= metadata.pageCount;
       info.tags = mergeEditionTags(info.tags, metadata.tags);
+      if (edition || record) info.dataSource = 'Google Books / Open Library';
     } else if (edition?.title || record?.title) {
       info = { ...metadata, isbn, title: edition?.title || record.title,
+        subtitle: edition?.subtitle || record?.subtitle, publisher: (edition?.publishers || record?.publishers || []).map(p=>p.name || p).join(', '),
+        publishedDate: edition?.publish_date || record?.publish_date, subjects: subjects.map(p=>p.name || p),
+        description: typeof record?.description === 'string' ? record.description : record?.description?.value, dataSource: 'Open Library',
         author: (edition?.authors || []).map(entry => entry.name).filter(Boolean).join(', ') };
     } else if (fallbackUnavailable) {
       throw new Error('lookupUnavailable');
@@ -154,7 +161,7 @@ export function lookupEdition(input) {
 export async function cachedCover(input) {
   const isbn = isbn13(input);
   if (!isbn) return null;
-  for (const name of [cacheName, 'bwise-editions-v2', 'bwise-editions-v1']) {
+  for (const name of [cacheName, 'bwise-editions-v3', 'bwise-editions-v2', 'bwise-editions-v1']) {
     const cache = await opening(name);
     const response = await cache?.match(path(isbn, 'cover'));
     if (response) return URL.createObjectURL(await response.blob());
