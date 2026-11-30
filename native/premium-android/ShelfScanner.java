@@ -38,9 +38,10 @@ public class ShelfScanner extends Plugin {
         options.setOrientationLocked(false);
         options.setDesiredBarcodeFormats("EAN_13", "CODE_128", "CODE_39");
         options.addExtra("BWISE_TORCH_LABEL", call.getString("torchLabel", "Flashlight"));
+        options.addExtra("BWISE_LANGUAGE", call.getString("language", "en"));
         options.setBeepEnabled(false);
         options.setBarcodeImageEnabled(false);
-        options.setPrompt(call.getString("prompt", "Scan ISBN"));
+        options.setPrompt("");
         startActivityForResult(call, options.createScanIntent(getContext()), "finished");
     }
 
