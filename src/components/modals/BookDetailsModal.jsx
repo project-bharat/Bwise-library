@@ -264,7 +264,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
               <datalist id="book-entry-authors">{authors.map(name => <option key={name} value={name} />)}</datalist>
               <div className="grid grid-cols-2 gap-2">
                 <label className="edition-field">{t('legacy.Category')}
-                  <select value={category} onChange={edit('category', setCategory)}>
+                  <select value={canonicalCategory(category)} onChange={edit('category', setCategory)}>
                     <option value="">—</option>
                     {category && !categoriesForDisplay(config.categories || [], uiLanguage).includes(canonicalCategory(category)) && <option value={category}>{categoryLabel(category, uiLanguage)}</option>}
                     {categoriesForDisplay(config.categories || [], uiLanguage).map(c => <option key={c} value={c}>{categoryLabel(c, uiLanguage)}</option>)}
