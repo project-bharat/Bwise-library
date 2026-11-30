@@ -1,7 +1,7 @@
 import { displayValue } from '../../i18n';
 import { editionLanguages, mergeEditionTags } from '../../editionFields';
 import { canScan, scanEdition } from '../../native/shelfScanner';
-import { categoryLabel } from '../../genres';
+import { categoryLabel, canonicalCategory, categoriesForDisplay } from '../../genres';
 import React, { useState, useEffect, useRef } from 'react';
 import { lookupEdition } from '../../bookMetadata';
 import { isbn13 } from '../../isbn';
@@ -10,7 +10,7 @@ import { libraryApi } from '../../native/libraryApi';
 
 // Dedicated Bookstore Wishlist Modal: Displays Initial & {t('legacy.Current Status')} ONLY when user chooses In Possession
 export default function WishlistFormModal({ authors = [], isNew, initial, config, onClose, onSuccess }) {
-  const { t } = useTranslation();
+  const { t, language: uiLanguage } = useTranslation();
   const [title, setTitle] = useState(initial.title || '');
   const [author, setAuthor] = useState(initial.author || '');
   const [category, setCategory] = useState(initial.category || '');
@@ -56,7 +56,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
       setEdition(value => ({ ...value, ...result, tags: mergeEditionTags(value.tags, result.tags) }));
       if (!edited.current.has('title')) setTitle(value => value.trim() || result.title);
       if (!edited.current.has('author')) setAuthor(value => value.trim() || result.author);
-      if (result.category && config.categories?.includes(result.category) && !edited.current.has('category')) setCategory(value => value || result.category);
+      if (result.category && !edited.current.has('category')) setCategory(value => value || canonicalCategory(result.category));
       if (editionLanguages.includes(result.language) && !edited.current.has('language')) setLanguage(value => value || result.language);
       if (result.amount != null && !edited.current.has('amount')) setAmount(value => value === '' ? result.amount : value);
     } catch {
@@ -133,7 +133,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
               }} /></label>
               <button type="button" disabled={!isbn13(isbn) || lookupStatus === 'loading'} className="edition-submit gap-2 px-3" onClick={() => findEdition(isbn)}><i className="fa-solid fa-magnifying-glass" />{t('meta.lookup')}</button>
             </div>
-            {lookupStatus && <p role="status" className={lookupStatus === 'found' ? 'edition-found' : 'text-sm text-slate-700'}>{lookupStatus === 'found' && <i className="fa-regular fa-circle-check mr-2" />}{t((['camera', 'invalid'].includes(lookupStatus) ? 'shelf.' : 'meta.') + lookupStatus)}</p>}
+            {lookupStatus && <p role="status" className={['found','loading'].includes(lookupStatus) ? 'edition-found flex items-center gap-2' : 'text-sm text-slate-700'}>{lookupStatus === 'found' && <i className="fa-regular fa-circle-check" />}{lookupStatus === 'loading' && <i aria-hidden="true" className="fa-solid fa-spinner fa-spin" />}{lookupStatus === 'loading' ? t('meta.loadingBook') : t((['camera', 'invalid'].includes(lookupStatus) ? 'shelf.' : 'meta.') + lookupStatus)}</p>}
             <div>
               <label htmlFor="wish-title">{t('legacy.Book Title')} *</label>
               <input type="text" required id="wish-title" value={title} onChange={edit('title', setTitle)} placeholder={t('legacy.Book title example')} />
@@ -147,8 +147,8 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
                 <label htmlFor="wish-category">{t('legacy.Category')}</label>
                 <select id="wish-category" value={category} onChange={edit('category', setCategory)}>
                   <option value="">—</option>
-                  {category && !config.categories?.includes(category) && <option value={category}>{categoryLabel(category)}</option>}
-                  {(config.categories || []).map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+                  {category && !categoriesForDisplay(config.categories || [], uiLanguage).includes(canonicalCategory(category)) && <option value={category}>{categoryLabel(category, uiLanguage)}</option>}
+                  {categoriesForDisplay(config.categories || [], uiLanguage).map(c => <option key={c} value={c}>{categoryLabel(c, uiLanguage)}</option>)}
                 </select>
               </div>
               <div>
@@ -185,7 +185,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
                       onChange={e => setInitialStatus(e.target.value)}
                     >
                       {((config && config.initialStatuses) || ['Purchased', 'RECEIVED GIFT', 'Borrowed from library', 'Borrowed from friend']).map(s => (
-                        <option key={s} value={s}>{s}</option>
+                        <option key={s} value={s}>{displayValue(s)}</option>
                       ))}
                     </select>
                   </div>
