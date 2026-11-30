@@ -80,7 +80,7 @@ export default function BookJourneyPage({ book, onUpdated, onEditDetails, onEdit
         <div className="flex items-center space-x-1.5">
           <button
             onClick={onEditDetails}
-            className="px-2 py-1 bg-sand/30 hover:bg-sand/50 text-forest text-[10px] font-bold rounded-lg flex items-center space-x-1 active:scale-95 transition-all"
+            className="px-2 py-1 bg-sand/30 hover:bg-sand/50 text-forest text-[10px] font-bold whitespace-nowrap rounded-lg flex items-center space-x-1 active:scale-95 transition-all"
             title={t('legacy.Edit Book Details (Title, Author, Amount, Category)')}
           >
             <i className="fa-solid fa-pencil text-[9px]"></i>
@@ -88,7 +88,7 @@ export default function BookJourneyPage({ book, onUpdated, onEditDetails, onEdit
           </button>
           <button
             onClick={onEditStatus}
-            className="px-2 py-1 bg-forest text-alabaster text-[10px] font-bold rounded-lg flex items-center space-x-1 shadow-sm active:scale-95 transition-all"
+            className="px-2 py-1 bg-forest text-alabaster text-[10px] font-bold whitespace-nowrap rounded-lg flex items-center space-x-1 shadow-sm active:scale-95 transition-all"
             title={t('legacy.Update Status, Custody & Lending')}
           >
             <i className="fa-solid fa-arrows-rotate text-[9px]"></i>
