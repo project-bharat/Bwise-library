@@ -319,7 +319,7 @@ async function mutateLocalNow(method, args = []) {
       const index = payload.books.findIndex(item => String(item.id) === String(book.id) && book.id !== '');
       if (index >= 0) {
         const previous = payload.books[index];
-        const merged = { ...previous, ...book };
+        const merged = { ...previous, ...book, createdAt: previous.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
         const trackedFields = ['currentStatus', 'readingStatus', 'location', 'person', 'personStatus', 'promiseReturnDate', 'lender', 'lenderReturnedAt'];
         const changed = trackedFields.some(field =>
           String(previous[field] || '') !== String(merged[field] || '')
@@ -349,6 +349,8 @@ async function mutateLocalNow(method, args = []) {
         payload.books[index] = { ...merged, journey };
       } else {
         book.id = book.id || nextId('book');
+        book.createdAt ||= new Date().toISOString();
+        book.updatedAt = new Date().toISOString();
         if (isFinishedReading(book.readingStatus)) recordFinishedBook(payload, book, book.finishedAt || getLocalDateKey());
         payload.books.push({ ...book, journey: Array.isArray(book.journey) ? book.journey : [] });
       }
@@ -356,7 +358,7 @@ async function mutateLocalNow(method, args = []) {
     }
 
     case 'addNewBook': {
-      const book = { ...(value || {}), id: (value && value.id) || nextId('book') };
+      const book = { ...(value || {}), id: (value && value.id) || nextId('book'), createdAt: value?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
       if (isFinishedReading(book.readingStatus)) recordFinishedBook(payload, book, book.finishedAt || getLocalDateKey());
       payload.books.push(book);
       break;
@@ -367,7 +369,7 @@ async function mutateLocalNow(method, args = []) {
       const index = payload.books.findIndex(item => String(item.id) === String(book.id));
       if (index >= 0) {
         const previous = payload.books[index];
-        const merged = { ...previous, ...book };
+        const merged = { ...previous, ...book, createdAt: previous.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
         const trackedFields = ['currentStatus', 'readingStatus', 'location', 'person', 'personStatus', 'promiseReturnDate'];
         const changed = trackedFields.some(field =>
           String(previous[field] || '') !== String(merged[field] || '')
@@ -422,6 +424,7 @@ async function mutateLocalNow(method, args = []) {
           if (wasWishlistOnly) {
             payload.books[existingIndex] = {
               ...existing,
+              createdAt: existing.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(),
               title: item.title || existing.title,
               author: item.author || existing.author || 'Unknown',
               category: item.category || existing.category || 'Literature',
@@ -446,6 +449,7 @@ async function mutateLocalNow(method, args = []) {
         } else {
           payload.books.push({
             id: nextId('book'),
+            createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
             title: String(item.title || '').trim(),
             author: item.author || 'Unknown',
             category: item.category || 'Literature',
