@@ -1686,6 +1686,7 @@ export default function App() {
       {adminConfigModal && (
         <AdminConfigModal
           type={adminConfigModal.type}
+          records={[...(appData.books || []), ...(appData.wishlist || [])]}
           config={appData.config}
           onClose={() => setAdminConfigModal(null)}
           onSuccess={(payload) => {
