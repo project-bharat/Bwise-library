@@ -34,15 +34,15 @@ export default function FirstRunSetup({ step, onChooseLanguage, onFinish, onQuic
     onFinish();
   }
 
-  if (step === 'tour') {
+  if (step === 'tour' || step === 'quick') {
     const slides = [
       ['barcode', l('Catalog your books instantly','पुस्तकांची झटपट नोंद करा','पुस्तकों की तुरंत सूची बनाएं'), l('Scan ISBN barcodes or search editions to fill book details.','ISBN बारकोड स्कॅन करा किंवा आवृत्ती शोधून पुस्तकाची माहिती भरा.','ISBN बारकोड स्कैन करें या संस्करण खोजें।')],
       ['handshake', l('Track lending & borrowing','देवाणघेवाणीची नोंद ठेवा','उधार का हिसाब रखें'), l('Know who has your books, set return dates and reminders.','पुस्तके कोणाकडे आहेत ते पाहा, परताव्याच्या तारखा व स्मरणपत्रे ठेवा.','जानें किताबें किसके पास हैं, वापसी की तारीख और रिमाइंडर तय करें।')],
       ['chart-line', l('Wishlist & reading insights','इच्छासूची आणि वाचनाचा आढावा','इच्छासूची और पठन का विवरण'), l('Save books to buy and track reading goals and history.','घ्यायची पुस्तके जतन करा आणि वाचनाचे उद्दिष्ट व इतिहास पाहा.','खरीदने की किताबें सहेजें और पठन लक्ष्य व इतिहास देखें।')]
     ];
     return <section className="fixed inset-0 z-[90] flex flex-col overflow-y-auto bg-[#F6FAF9] px-6 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] text-[#183531]">
-      <header className="flex h-12 items-center gap-3">{(slide > 0 || quick) && <button type="button" aria-label={l('Back','मागे','वापस')} onClick={()=>quick?setQuick(false):setSlide(slide-1)} className="text-2xl">←</button>}<img src="/horizontal-colored-logo.png" alt="Bwise Library" className="h-10 w-auto object-contain"/></header>
-      {quick ? <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4">
+      <header className="flex h-12 items-center gap-3">{(slide > 0 || quick) && <button type="button" aria-label={l('Back','मागे','वापस')} onClick={()=>quick?setQuick(false):setSlide(slide-1)} className="text-2xl">←</button>}<img src="/horizontal-colored-logo.png" alt="Bwise Library" className="mx-auto h-14 w-auto max-w-full object-contain"/></header>
+      {(quick || step === 'quick') ? <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4">
         <h1 className="text-2xl font-black">{l('Get started','सुरुवात करा','शुरू करें')}</h1>
         {[[ 'book',l('Add your first book','पहिले पुस्तक जोडा','पहली किताब जोड़ें')],['restore',l('Import local backup','स्थानिक बॅकअप आयात करा','स्थानीय बैकअप आयात करें')],['drive',l('Restore from Google Drive','Google Drive वरून पुनर्संचयित करा','Google Drive से बहाल करें')],['premium',l('Sign in as Premium user','प्रीमियम वापरकर्ता म्हणून प्रवेश करा','प्रीमियम उपयोगकर्ता के रूप में साइन इन करें')]].map(([action,title])=><button key={action} type="button" onClick={()=>onQuickStart(action)} className="rounded-2xl border border-teal-100 bg-white p-5 text-left font-bold shadow-sm">{title} <span className="float-right">›</span></button>)}
         <button type="button" onClick={()=>onQuickStart('home')} className="p-3 text-sm font-bold">{l('Skip for now','आत्ता वगळा','अभी छोड़ें')}</button>
@@ -72,7 +72,7 @@ export default function FirstRunSetup({ step, onChooseLanguage, onFinish, onQuic
   }
 
   return <div className="fixed inset-0 z-[90] flex flex-col items-center justify-end bg-[#F6FAF9] pt-[var(--safe-top)]">
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[#183531]"><i aria-hidden="true" className="fa-solid fa-book-open text-5xl" /><strong className="text-xl">Bwise Library</strong></div>
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[#183531]"><img src="/horizontal-colored-logo.png" alt="B-wise Library" className="w-64 max-w-full object-contain"/></div>
     <section role="dialog" aria-modal="true" aria-labelledby="setup-permissions" className="permissions-sheet max-h-full w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pt-5 pb-[calc(1.25rem+var(--safe-bottom))]">
       <h2 id="setup-permissions" className="text-xl font-black text-forest">{t('setup.permissions')}</h2>
       <p className="mt-1 text-sm text-slate-600">{t('setup.explanation')}</p>
