@@ -100,7 +100,7 @@ export default function ReadingYear({ books, completions, readingGoal, monthlyRe
           return <button type="button" key={index} disabled={!count} aria-expanded={selectedMonth === index}
             aria-controls="reading-month-books" aria-label={fullMonth.format(date) + ': ' + number(count)}
             onClick={() => setSelectedMonth(value => value === index ? null : index)}
-            className={`rounded-lg border p-2 text-center text-forest ${selectedMonth === index ? 'border-teal-700 bg-teal-50' : 'border-slate-200 bg-slate-50'}`}>
+            className={`rounded-lg border p-2 text-center text-forest ${selectedMonth === index ? 'border-teal-700 bg-teal-100 ring-1 ring-teal-600' : count ? 'border-teal-300 bg-teal-50' : 'border-slate-200 bg-slate-50'}`}>
             <span className="block text-xs font-bold">{language === 'en' && index === 8 ? 'Sep' : label}</span>
             <b className={`mt-1 block rounded-md px-1 py-0.5 ${count ? 'bg-gradient-to-r from-teal-100 to-emerald-50' : 'bg-white text-slate-500'}`}>{number(count)}</b>
           </button>;
