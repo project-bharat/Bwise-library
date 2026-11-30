@@ -17,8 +17,11 @@ export function categoryLabel(value, language = getLanguage()) {
 export function canonicalCategory(value) {
   const name = String(value || '').trim();
   if (catalogCategories.includes(name)) return name;
-  return catalogCategories.find(key => ['mr','hi'].some(lang => genres[key]?.[lang] === name)) || name;
+  const knownAlias = { 'अनमोल': 'Ideological / Thought-Provoking', 'स्व-विकास': 'Personality Development / Self-Help', 'स्वयं सहायता': 'Personality Development / Self-Help', 'साहित्य': 'Novel', 'इतिहास': 'Historical' };
+  return knownAlias[name] || catalogCategories.find(key => ['mr','hi'].some(lang => genres[key]?.[lang] === name)) || name;
 }
 export function categoriesForDisplay(values = [], language = getLanguage()) {
-  return [...new Set(values.map(canonicalCategory).filter(Boolean))].sort((a,b) => categoryLabel(a,language).localeCompare(categoryLabel(b,language), language));
+  return [...new Set(values.map(canonicalCategory).filter(Boolean))]
+    .filter(value => language !== 'en' || !/[\u0900-\u097F]/.test(value))
+    .sort((a,b) => categoryLabel(a,language).localeCompare(categoryLabel(b,language), language));
 }
