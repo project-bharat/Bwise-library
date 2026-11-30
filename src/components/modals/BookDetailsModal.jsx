@@ -36,6 +36,51 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
   const fetchedCover = ['isbn', 'online'].includes(cover.source);
   const [pageCount, setPageCount] = useState(initial.pageCount ?? '');
   const [coverBusy, setCoverBusy] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const cameraVideo = useRef(null);
+  const cameraStream = useRef(null);
+  const cameraFallback = useRef(null);
+  function stopCoverCamera() {
+    cameraStream.current?.getTracks().forEach(track => track.stop());
+    cameraStream.current = null;
+    if (cameraVideo.current) cameraVideo.current.srcObject = null;
+    setCameraOpen(false);
+  }
+  useEffect(() => () => { cameraStream.current?.getTracks().forEach(track => track.stop()); }, []);
+  useEffect(() => {
+    if (cameraOpen && cameraVideo.current && cameraStream.current) {
+      cameraVideo.current.srcObject = cameraStream.current;
+      cameraVideo.current.play().catch(() => {});
+    }
+  }, [cameraOpen]);
+  async function openCoverCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      cameraFallback.current?.click();
+      return;
+    }
+    setCoverBusy(true);
+    try {
+      cameraStream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      setCameraOpen(true);
+    } catch {
+      cameraFallback.current?.click();
+    } finally { setCoverBusy(false); }
+  }
+  async function captureCoverPhoto() {
+    const video = cameraVideo.current;
+    if (!video?.videoWidth || !video.videoHeight) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    setCoverBusy(true);
+    try {
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+      if (!blob) throw new Error('captureFailed');
+      setCover({ data: await compactCover(blob), source: 'manual', name: 'Camera photo' });
+      stopCoverCamera();
+    } catch { setFeedback('coverError'); } finally { setCoverBusy(false); }
+  }
   const [scanBusy, setScanBusy] = useState(false);
   async function scan() {
     setScanBusy(true);
@@ -144,6 +189,18 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
           <button type="button" onClick={onClose} className="h-10 w-9 shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
         </div>
       </header>
+      {cameraOpen && <div role="dialog" aria-modal="true" aria-label={t('meta.takePhoto')}
+        className="fixed inset-0 z-[100] flex flex-col bg-stone-950 pb-[var(--safe-bottom)] text-white">
+        <div className="flex items-center justify-between px-4 py-3">
+          <strong>{t('meta.takePhoto')}</strong>
+          <button type="button" className="min-h-11 min-w-11" aria-label={t('meta.cancel')} onClick={stopCoverCamera}><i className="fa-solid fa-xmark" /></button>
+        </div>
+        <video ref={cameraVideo} playsInline autoPlay muted className="min-h-0 w-full flex-1 object-contain" />
+        <button type="button" disabled={coverBusy} onClick={captureCoverPhoto}
+          className="mx-auto my-5 flex h-16 w-16 items-center justify-center rounded-full border-4 border-white bg-teal-600 text-white">
+          <i aria-hidden="true" className="fa-solid fa-camera text-xl" /><span className="sr-only">{t('meta.takePhoto')}</span>
+        </button>
+      </div>}
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-xl space-y-3 px-3 py-4">
@@ -171,22 +228,30 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                   <p className="font-bold text-slate-800">{t('meta.bookCover')}</p>
                   {cover.data && <p className="break-words text-xs text-slate-600">{fetchedCover ? t(cover.source === 'isbn' ? 'meta.coverSource' : 'meta.onlineCover') : cover.name}</p>}
                   {!fetchedCover && <div className="flex flex-wrap gap-2">
-                    {['takePhoto', 'gallery'].map(option => <label key={option} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-teal-700 px-2 text-sm font-bold text-teal-800 focus-within:ring-2 focus-within:ring-teal-500">
-                      <i className={option === 'takePhoto' ? 'fa-solid fa-camera' : 'fa-regular fa-image'} />{t('meta.' + option)}
-                      <input className="sr-only" type="file" accept={option === 'takePhoto' ? 'image/*' : 'image/jpeg,image/png,image/webp'} capture={option === 'takePhoto' ? 'environment' : undefined} disabled={coverBusy} onChange={async e => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
+                    <button type="button" disabled={coverBusy} onClick={openCoverCamera}
+                      className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-teal-700 px-2 text-sm font-bold text-teal-800">
+                      <i className="fa-solid fa-camera" />{t('meta.takePhoto')}
+                    </button>
+                    <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-teal-700 px-2 text-sm font-bold text-teal-800 focus-within:ring-2 focus-within:ring-teal-500">
+                      <i className="fa-regular fa-image" />{t('meta.gallery')}
+                      <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={coverBusy} onChange={async e => {
+                        const file = e.target.files?.[0]; e.target.value = '';
                         if (!file) return;
                         setCoverBusy(true);
-                        try {
-                          setCover({ data: await compactCover(file), source: 'manual', name: file.name });
-                        } catch {
-                          setFeedback('coverError');
-                        } finally {
-                          setCoverBusy(false);
-                        }
+                        try { setCover({ data: await compactCover(file), source: 'manual', name: file.name }); }
+                        catch { setFeedback('coverError'); }
+                        finally { setCoverBusy(false); }
                       }} />
-                    </label>)}
+                    </label>
+                    <input ref={cameraFallback} type="file" className="sr-only" tabIndex={-1} aria-hidden="true"
+                      accept="image/*" capture="environment" onChange={async e => {
+                        const file = e.target.files?.[0]; e.target.value = '';
+                        if (!file) return;
+                        setCoverBusy(true);
+                        try { setCover({ data: await compactCover(file), source: 'manual', name: file.name }); }
+                        catch { setFeedback('coverError'); }
+                        finally { setCoverBusy(false); }
+                      }} />
                   </div>}
                 </div>
               </div>
