@@ -1,10 +1,13 @@
-import { categoryLabel } from '../../genres';
+import { categoryLabel, catalogCategories, canonicalCategory } from '../../genres';
 import React, { useState } from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { libraryApi } from '../../native/libraryApi';
 
 export default function AdminConfigModal({ type, config, onClose, onSuccess }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const [editing,setEditing]=useState('');
+  const [notice,setNotice]=useState('');
+  const l=(en,mr,hi)=>language==='mr'?mr:language==='hi'?hi:en;
   const [val, setVal] = useState('');
   const [saving, setSaving] = useState(false);
   const configKey = ({ Category: 'categories', Location: 'locations', Current_Status: 'currentStatuses', Current_Statuses: 'currentStatuses', Initial_Status: 'initialStatuses' })[type] || 'categories';
@@ -32,6 +35,26 @@ export default function AdminConfigModal({ type, config, onClose, onSuccess }) {
         alert(t('values.Could not save: {{error}}', { error: error.message }));
       });
   };
+
+  if(configKey==='categories'){
+    const fold=v=>String(v||'').normalize('NFKC').trim().toLowerCase();
+    const custom=existingItems.filter(v=>!catalogCategories.includes(canonicalCategory(v))&&!catalogCategories.some(k=>[k,categoryLabel(k,'mr'),categoryLabel(k,'hi')].some(n=>fold(n)===fold(v))));
+    const submit=async e=>{
+      e.preventDefault();const next=val.trim();if(!next)return;
+      if([...catalogCategories.flatMap(k=>[k,categoryLabel(k,'mr'),categoryLabel(k,'hi')]),...custom.filter(v=>v!==editing)].some(v=>fold(v)===fold(next))){setNotice(l('Genre already exists','हा प्रकार आधीच आहे','यह विधा पहले से मौजूद है'));return;}
+      setSaving(true);
+      try{const result=await(editing?libraryApi.renameGenre(editing,next):libraryApi.addAdminConfigItem(type,next));onSuccess(result);}
+      catch(error){setNotice(error.message);setSaving(false);}
+    };
+    return <section role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex flex-col bg-[#F3F7F6]">
+      <header className="flex items-center gap-3 bg-[#183531] px-4 pb-4 pt-[calc(1rem+var(--safe-top))] text-white"><button type="button" onClick={onClose} aria-label={l('Back','मागे','वापस')} className="h-10 w-10 text-xl">←</button><h2 className="font-black">{l('Manage & Add Genre','प्रकार व्यवस्थापित करा आणि जोडा','विधा प्रबंधित करें और जोड़ें')}</h2></header>
+      <div className="flex-1 overflow-y-auto p-4 pb-[calc(1rem+var(--safe-bottom))]">
+        <form onSubmit={submit} className="mb-5 space-y-3 rounded-2xl bg-white p-4"><h3 className="font-bold text-forest">{editing?l('Edit genre','प्रकार बदला','विधा बदलें'):l('Add custom genre','नवीन प्रकार जोडा','नई विधा जोड़ें')}</h3><div className="flex gap-2"><input required value={val} onChange={e=>{setVal(e.target.value);setNotice('');}} className="min-w-0 flex-1 rounded-xl border p-3" aria-label={l('Genre name','प्रकाराचे नाव','विधा का नाम')}/><button disabled={saving} className="rounded-xl bg-[#1E7E72] px-4 font-bold text-white">{editing?t('meta.save'):t('legacy.Add')}</button></div>{editing&&<button type="button" onClick={()=>{setEditing('');setVal('');}}>{t('legacy.Cancel')}</button>}{notice&&<p role="status" className="text-sm text-rose-700">{notice}</p>}</form>
+        <h3 className="mb-2 font-bold text-forest">{l('Custom genres','वैयक्तिक प्रकार','कस्टम विधाएँ')} ({custom.length})</h3>
+        <div className="mb-5 divide-y rounded-xl bg-white">{custom.map(item=><div key={item} className="flex items-center gap-2 p-3"><span className="min-w-0 flex-1 break-words">{item}</span><button type="button" disabled={saving} aria-label={l('Edit','बदला','बदलें')} onClick={()=>{setEditing(item);setVal(item);setNotice('');}} className="h-10 w-10 text-teal-700"><i className="fa-solid fa-pen"/></button><button type="button" disabled={saving} aria-label={l('Delete','हटवा','हटाएं')} onClick={()=>handleDelete(item)} className="h-10 w-10 text-rose-700"><i className="fa-solid fa-trash"/></button></div>)}</div>
+        <h3 className="mb-2 font-bold text-forest">{l('Default genres','मूळ प्रकार','डिफ़ॉल्ट विधाएँ')} ({catalogCategories.length})</h3><div className="divide-y rounded-xl bg-white">{[...catalogCategories].sort((a,b)=>categoryLabel(a,language).localeCompare(categoryLabel(b,language),language)).map(item=><div key={item} className="flex items-center justify-between gap-3 p-3"><span>{categoryLabel(item,language)}</span><i className="fa-solid fa-lock text-xs text-slate-400"/></div>)}</div>
+      </div></section>;
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-3">
