@@ -1,4 +1,3 @@
-import premiumTag from '../../resources/brand/Bwise_Brand_Assets/premium/tag/png_h48/premium_tag_h48.png';
 import React, { useEffect, useState } from 'react';
 import { formatLocaleDate, getLocale } from '../i18n';
 import { useTranslation } from '../i18n/useTranslation';
@@ -77,15 +76,15 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
   const cloud = screen === 'cloud';
 
   return (
-    <section role="dialog" aria-modal="true" aria-labelledby="premium-title" className="fixed inset-0 z-[65] flex flex-col bg-gradient-to-b from-[#D6E9DD] via-[#F6F4EA] to-white text-charcoal">
-      <header className="edition-header">
+    <section role="dialog" aria-modal="true" aria-labelledby="premium-title" className="fixed inset-0 z-[65] flex flex-col bg-[#F6FAF9] text-charcoal">
+      {cloud && <header className="edition-header">
         <div className="mx-auto flex max-w-xl items-center justify-between px-5 py-2">
         <h2 id="premium-title" className="flex items-center gap-2 text-xl font-black text-white">{!cloud && <i className="fa-solid fa-crown text-[#B48129]" />}{t(cloud ? 'premium.cloud' : 'premium.title')}</h2>
         <button type="button" className="grid h-11 w-11 place-items-center text-lg text-white" aria-label={t('legacy.Close')} onClick={close} disabled={busy}>
           <i aria-hidden="true" className="fa-solid fa-xmark" />
         </button>
         </div>
-      </header>
+      </header>}
       <div className="mx-auto w-full max-w-xl min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 pb-[calc(1.25rem+var(--safe-bottom))]">
         {cloud ? (
           <>
@@ -140,10 +139,13 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
           </>
         ) : (
           <>
-            <div className="rounded-2xl bg-gradient-to-br from-forest to-[#096960] p-5 text-white">
-              <div className="mb-3 flex items-center gap-3"><img src="/horizontal-logo.png" alt="B-wise Library" className="h-9 w-auto object-contain" /><img src={premiumTag} alt={t('premium.title')} className="h-7 w-auto object-contain" /></div>
-              <p className="text-lg font-black">{t('premium.promptTitle')}</p>
-              <p className="mt-1 text-sm text-white/85">{t('premium.promptDetail')}</p>
+            <div className="flex justify-end pt-[var(--safe-top)]"><button type="button" aria-label={t('legacy.Close')} onClick={close} disabled={busy} className="grid h-11 w-11 place-items-center text-2xl text-forest">×</button></div>
+            <div className="brand-hero relative isolate overflow-hidden rounded-3xl p-6 text-white">
+              <img src="/horizontal-logo.png" alt="Bwise Library" className="h-10 w-auto"/>
+              <span className="mt-2 inline-block rounded-full bg-[#DFC48D] px-2.5 py-1 text-[10px] font-black tracking-wide text-[#183531]">PREMIUM</span>
+              <h2 id="premium-title" className="mt-4 text-2xl font-black leading-tight">{t('premium.heroTitle')}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-white/85">{t('premium.heroDetail')}</p>
+              <div className="mt-4 flex flex-wrap gap-2">{[['cloud','syncChip'], ['barcode','scanChip'], ['bell','reminderChip']].map(([icon,key])=><span key={key} className="rounded-full bg-white/[.12] px-2.5 py-1 text-xs font-bold"><i aria-hidden="true" className={'mr-1 fa-solid fa-'+icon}/>{t('premium.'+key)}</span>)}</div>
             </div>
             <fieldset className="space-y-4">
               <legend className="sr-only">{t('premium.title')}</legend>

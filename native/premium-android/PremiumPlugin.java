@@ -86,27 +86,24 @@ public final class PremiumPlugin extends Plugin {
 
     private synchronized void updateLauncherIcon(boolean pro) {
         var context = getContext();
-        var manager = context.getPackageManager();
-        var packageName = context.getPackageName();
-        var enabled = new ComponentName(packageName, packageName + (pro ? ".PremiumLauncher" : ".FreeLauncher"));
-        var disabled = new ComponentName(packageName, packageName + (pro ? ".FreeLauncher" : ".PremiumLauncher"));
-        int enableState = pro ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
-        int disableState = pro ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+        var prefs = context.getSharedPreferences("launcher", 0);
+        prefs.edit().putBoolean("premiumIcon", pro).apply();
         try {
-            if (manager.getComponentEnabledSetting(enabled) == enableState
-                    && manager.getComponentEnabledSetting(disabled) == disableState) return;
-            int flags = PackageManager.DONT_KILL_APP;
-            if (Build.VERSION.SDK_INT >= 33) {
-                manager.setComponentEnabledSettings(List.of(
-                    new PackageManager.ComponentEnabledSetting(enabled, enableState, flags),
-                    new PackageManager.ComponentEnabledSetting(disabled, disableState, flags)
-                ));
-            } else {
-                manager.setComponentEnabledSetting(enabled, enableState, flags);
-                manager.setComponentEnabledSetting(disabled, disableState, flags);
-            }
-        } catch (IllegalArgumentException | SecurityException failure) {
-            android.util.Log.w("LibraryPremium", "Launcher icon could not be updated", failure);
+            LibraryShortcuts.refresh(context, pro, prefs.getString("language", "en"));
+        } catch (RuntimeException failure) {
+            android.util.Log.w("LibraryPremium", "Launcher update deferred", failure);
+        }
+    }
+
+    @PluginMethod public void setShortcutLanguage(PluginCall call) {
+        var prefs = getContext().getSharedPreferences("launcher", 0);
+        String language = call.getString("language", "en");
+        prefs.edit().putString("language", language).apply();
+        try {
+            LibraryShortcuts.refresh(getContext(), prefs.getBoolean("premiumIcon", false), language);
+            call.resolve();
+        } catch (RuntimeException failure) {
+            call.reject("shortcutUnavailable", failure);
         }
     }
 

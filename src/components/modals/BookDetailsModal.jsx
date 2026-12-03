@@ -39,7 +39,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
   const [pageCount, setPageCount] = useState(initial.pageCount ?? '');
   const [coverBusy, setCoverBusy] = useState(false);
   const [changeCover,setChangeCover]=useState(false);
-  const coverLabel=cover.source==='manual'?(cover.name||t('meta.takePhoto')):(cover.source==='isbn'||cover.source==='online'?'ISBN / Online':cover.name);
+  const lockedIsbn = Boolean(isNew && skipInitialLookup && isbn13(initial.isbn));
   const [cameraOpen, setCameraOpen] = useState(false);
   const cameraVideo = useRef(null);
   const cameraStream = useRef(null);
@@ -196,7 +196,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
           <h2 id="book-entry-title" className="min-w-0 flex-1 text-lg font-black leading-tight">
             {isNew ? t('legacy.New Book Entry') : t('legacy.Edit Book Details')}
           </h2>
-          {canScan && <button type="button" disabled={scanBusy} className="edition-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
+          {canScan && !lockedIsbn && <button type="button" disabled={scanBusy} className="edition-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
           <button type="button" onClick={onClose} className="h-10 w-9 shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
         </div>
       </header>
@@ -219,11 +219,11 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
             <section className="edition-card">
               <div className="flex items-end gap-2">
                 <label className="edition-field flex-1">ISBN
-                  <input autoCapitalize="off" autoCorrect="off" value={isbn} onChange={e => { lookupId.current++; setFeedback(''); setIsbn(e.target.value); }} />
+                  <input readOnly={lockedIsbn} autoCapitalize="off" autoCorrect="off" value={isbn} onChange={e => { lookupId.current++; setFeedback(''); setIsbn(e.target.value); }} />
                 </label>
-                <button type="button" disabled={!isbn13(isbn) || feedback === 'loading'} className="edition-submit gap-2 px-3" onClick={() => lookup(isbn)}>
+                {!lockedIsbn && <button type="button" disabled={!isbn13(isbn) || feedback === 'loading'} className="edition-submit gap-2 px-3" onClick={() => lookup(isbn)}>
                   <i className="fa-solid fa-magnifying-glass" />{t('meta.lookup')}
-                </button>
+                </button>}
               </div>
               {feedback && <p role="status" className={['found','loading'].includes(feedback) ? 'edition-found flex items-center gap-2' : 'text-sm text-slate-700'}>
                 {feedback === 'found' && <i className="fa-regular fa-circle-check" />}{feedback === 'loading' && <i aria-hidden="true" className="fa-solid fa-spinner fa-spin" />}
@@ -232,20 +232,13 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
             </section>
 
             <section className="edition-card">
-              <div className="flex items-start gap-3"><div className="min-w-0 flex-1 space-y-2">
-              <label className="edition-field">{t('legacy.Book Title')} *
-                <input type="text" required={!isbn13(isbn)} value={title} onChange={edit('title', setTitle)} />
-              </label>
-              <label className="edition-field">{t('legacy.Author')}
-                <input list="book-entry-authors" value={author} onChange={edit('author', setAuthor)} />
-              </label>
-</div>
-              <div className="flex w-24 shrink-0 flex-col items-center gap-2">
+              <div className="flex items-start gap-3">
+              <div className="flex w-24 shrink-0 flex-col items-start gap-2">
+                <span className="edition-field">{uiLanguage === 'mr' ? 'मुखपृष्ठ' : uiLanguage === 'hi' ? 'मुखपृष्ठ' : 'Cover'}</span>
                 {cover.data ? <button type="button" onClick={() => setPreview(true)} aria-label={t('meta.previewCover')} className="shrink-0">
                   <img alt="" className="h-24 w-16 rounded-lg object-contain" src={cover.data} />
                 </button> : <div className="grid h-24 w-16 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700" aria-hidden="true"><i className="fa-solid fa-book" /></div>}
                 <div className="min-w-0 space-y-2">
-                  {cover.data && <p title={coverLabel} className="w-20 truncate text-center text-[10px] text-slate-500">{coverLabel}</p>}
                   {!fetchedCover && cover.data && !changeCover && <button type="button" className="text-xs font-bold text-teal-800" onClick={()=>setChangeCover(true)}>{uiLanguage==='mr'?'मुखपृष्ठ बदला':uiLanguage==='hi'?'कवर बदलें':'Change Cover'}</button>}
                   {!fetchedCover && (!cover.data || changeCover) && <div className="flex flex-wrap gap-2">
                     <button type="button" disabled={coverBusy} onClick={openCoverCamera}
@@ -275,7 +268,14 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                   </div>}
                 </div>
               </div>
-</div>
+              <div className="min-w-0 flex-1 space-y-2">
+              <label className="edition-field">{t('legacy.Book Title')} *
+                <input type="text" required={!isbn13(isbn)} value={title} onChange={edit('title', setTitle)} />
+              </label>
+              <label className="edition-field">{t('legacy.Author')}
+                <input list="book-entry-authors" value={author} onChange={edit('author', setAuthor)} />
+              </label>
+              </div></div>
               <datalist id="book-entry-authors">{authors.map(name => <option key={name} value={name} />)}</datalist>
               <div className="grid grid-cols-2 gap-2">
                 <label className="edition-field">{t('legacy.Category')}

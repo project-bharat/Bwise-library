@@ -137,3 +137,39 @@ button.journey-status { border-color: #56b8a6; }
 
 .permissions-sheet { border-top: 3px solid transparent; background: linear-gradient(white, white) padding-box, linear-gradient(90deg, #122623, #0d806f, #EAB308) border-box; }
 .book-date-overlay::-webkit-calendar-picker-indicator { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+
+.permissions-backdrop {
+  background: linear-gradient(160deg, #183531 0%, #0e221f 60%, #163a35 100%);
+}
+.brand-hero {
+  background: linear-gradient(135deg, #122926, #183531 55%, #1e4943);
+}
+.brand-hero::before {
+  content: '';
+  position: absolute;
+  inset: -12% -6% auto auto;
+  width: 45%;
+  height: 100%;
+  background: url('/brand-white.png') no-repeat right center / contain;
+  opacity: .09;
+  pointer-events: none;
+  z-index: -1;
+}
+.quick-card {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #122926, #183531 55%, #1e4943);
+  color: white;
+  text-align: left;
+  font-weight: 700;
+}
+.quick-card i { display: grid; place-items: center; height: 40px; background: #ffffff24; border-radius: 12px; }
+.quick-premium i { color: #f3d27a; }
+.drawer-links button.w-full { min-height: 44px; gap: 16px; }
+.drawer-links button.w-full > i:first-child { width: 22px; text-align: center; font-size: 18px; }
+.drawer-links button.w-full > span { margin-left: 0; }
+.drawer-links p { margin-top: 16px; }

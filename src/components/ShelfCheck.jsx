@@ -1,5 +1,5 @@
 import { displayValue } from '../i18n';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import EditionDetails from './modals/EditionDetails';
 import { searchBookMetadataPage } from '../bookMetadata';
 import { canScan, scanEdition } from '../native/shelfScanner';
@@ -9,7 +9,7 @@ import { isbn13 } from '../isbn';
 
 const fold = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 const button = 'rounded-xl px-4 py-2.5 font-bold disabled:opacity-50';
-export default function ShelfCheck({ books, onAdd, onOpen, previousQuery }) {
+export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRequest, onScanRequestHandled }) {
   const { t, language } = useTranslation();
   const l=(en,mr,hi)=>language==='mr'?mr:language==='hi'?hi:en;
   const [details,setDetails]=useState(null);
@@ -68,6 +68,14 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery }) {
     } catch { setError('camera'); }
     finally { setScanning(false); }
   }
+  const handledScan = useRef(0);
+  useEffect(() => {
+    if (!scanRequest) { handledScan.current = 0; return; }
+    if (handledScan.current === scanRequest) return;
+    handledScan.current = scanRequest;
+    onScanRequestHandled();
+    if (canScan) scan();
+  }, [scanRequest]);
   function add(book = {}) {
     const { title, author, category, language, amount, tags, pageCount, coverData, coverSource, coverName, isbn } = book;
     onAdd({ title, author, category, language, amount, tags, pageCount, coverData, coverSource, coverName, isbn: isbn13(isbn) || edition });

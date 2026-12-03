@@ -12,8 +12,7 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
       <div className={`absolute top-0 right-0 w-72 h-full bg-white shadow-2xl transition-transform duration-300 flex flex-col justify-between ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
         <div className="overflow-y-auto hide-scrollbar">
           <div
-            className="p-4 pt-[calc(1rem+var(--safe-top))] text-white flex justify-between items-start shadow-md border-b border-white/10"
-            style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
+            className="brand-hero drawer-profile relative isolate overflow-hidden p-4 pt-[calc(1rem+var(--safe-top))] text-white flex justify-between items-start shadow-md border-b border-white/10"
           >
             <button type="button" onClick={onAccount} className="flex items-center space-x-2.5 text-left">
               <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-white/15">
@@ -29,10 +28,10 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
               <i className="fa-solid fa-xmark text-lg"></i>
             </button>
           </div>
-          <div className="p-4 space-y-2 text-xs font-bold text-charcoal"><div className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-forest">
-              <i aria-hidden="true" className="fa-solid fa-language" />
+          <div className="drawer-links p-4 space-y-2 text-xs font-bold text-charcoal"><div className="flex items-center gap-2 rounded-[14px] border bg-white px-3 py-2 shadow-sm text-forest">
+              <i aria-hidden="true" className="fa-solid fa-language rounded-lg bg-teal-50 p-2.5" />
               <div className="min-w-0 flex-1"><span className="block text-[10px] text-slate-500">{t('legacy.App display language')}</span><span className="block truncate">{LANGUAGE_LABELS[displayLanguage] || 'English'}</span></div>
-              <button type="button" onClick={onLanguageChange} className="min-h-9 rounded-lg bg-teal-50 px-3 font-extrabold text-forest">{t('ui.change')}</button>
+              <button type="button" onClick={onLanguageChange} className="min-h-9 rounded-full bg-teal-50 px-3 font-extrabold text-forest">{t('ui.change')}</button>
               </div>
               <button onClick={onShelfCheck} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-barcode" />{t('shelf.title')}</button>
               <button onClick={onReports} className="flex w-full items-center gap-2 p-2 text-forest"><i className="fa-solid fa-file-lines" />{t('reports.title')}</button>
@@ -54,7 +53,7 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
                 <i className="fa-solid fa-list-check text-ochre w-5"></i> <span>{t('legacy.Add Status')}</span>
               </button>
             </div>
-            <button type="button" onClick={onPremium} className="flex w-full items-center gap-3 rounded-xl bg-gradient-to-r from-forest to-[#0A685F] p-3 text-left text-sm font-black text-white">
+            <button type="button" onClick={onPremium} className="flex w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-[#122926] to-[#1E4943] px-4 py-3.5 text-left text-sm font-black text-white">
               <i aria-hidden="true" className="fa-solid fa-crown text-amber-200" />
               <span className="min-w-0 flex-1">{t('premium.title')}</span>
               {isPro && <img src={premiumTag} alt="PREMIUM" className="h-6 w-auto max-w-[78px] shrink-0 object-contain" />}

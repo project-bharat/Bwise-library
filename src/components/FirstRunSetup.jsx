@@ -1,16 +1,36 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { requestContactsPermission } from '../native/contacts';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES } from '../i18n';
 import { useTranslation } from '../i18n/useTranslation';
 import { requestScannerPermission } from '../native/shelfScanner';
 
-export default function FirstRunSetup({ step, onChooseLanguage, onFinish, onQuickStart }) {
+export default function FirstRunSetup({ step, onChooseLanguage, onTourBack, onFinish, onQuickStart }) {
   const { t, language } = useTranslation();
   const [slide, setSlide] = useState(0);
   const [quick, setQuick] = useState(false);
   const l = (en,mr,hi) => language === "mr" ? mr : language === "hi" ? hi : en;
   const [busy, setBusy] = useState(false);
+  const gesture = useRef(null);
+  const quickStart = quick || step === 'quick';
+  useEffect(() => {
+    const back = () => {
+      if (quickStart) { setQuick(false); onTourBack(); }
+      else setSlide(index => Math.max(0, index - 1));
+    };
+    window.addEventListener('tour-back', back);
+    return () => window.removeEventListener('tour-back', back);
+  }, [quickStart, onTourBack]);
+
+  function swipe(event) {
+    const start = gesture.current;
+    gesture.current = null;
+    if (!start) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(touch.clientY - start.y)) return;
+    setSlide(index => Math.max(0, Math.min(2, index + (dx < 0 ? 1 : -1))));
+  }
   const permissions = [
     ['notifications', 'bell', () => LocalNotifications.requestPermissions()],
     ['alarms', 'clock', async () => {
@@ -41,19 +61,19 @@ export default function FirstRunSetup({ step, onChooseLanguage, onFinish, onQuic
       ['chart-line', l('Wishlist & reading insights','इच्छासूची आणि वाचनाचा आढावा','इच्छासूची और पठन का विवरण'), l('Save books to buy and track reading goals and history.','घ्यायची पुस्तके जतन करा आणि वाचनाचे उद्दिष्ट व इतिहास पाहा.','खरीदने की किताबें सहेजें और पठन लक्ष्य व इतिहास देखें।')]
     ];
     return <section className="fixed inset-0 z-[90] flex flex-col overflow-y-auto bg-[#F6FAF9] px-6 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] text-[#183531]">
-      <header className="flex h-12 items-center gap-3">{(slide > 0 || quick) && <button type="button" aria-label={l('Back','मागे','वापस')} onClick={()=>quick?setQuick(false):setSlide(slide-1)} className="text-2xl">←</button>}<img src="/horizontal-colored-logo.png" alt="Bwise Library" className="mx-auto h-14 w-auto max-w-full object-contain"/></header>
-      {(quick || step === 'quick') ? <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4">
-        <h1 className="text-2xl font-black">{l('Get started','सुरुवात करा','शुरू करें')}</h1>
-        {[[ 'book',l('Add your first book','पहिले पुस्तक जोडा','पहली किताब जोड़ें')],['restore',l('Import local backup','स्थानिक बॅकअप आयात करा','स्थानीय बैकअप आयात करें')],['drive',l('Restore from Google Drive','Google Drive वरून पुनर्संचयित करा','Google Drive से बहाल करें')],['premium',l('Sign in as Premium user','प्रीमियम वापरकर्ता म्हणून प्रवेश करा','प्रीमियम उपयोगकर्ता के रूप में साइन इन करें')]].map(([action,title])=><button key={action} type="button" onClick={()=>onQuickStart(action)} className="rounded-2xl border border-teal-100 bg-white p-5 text-left font-bold shadow-sm">{title} <span className="float-right">›</span></button>)}
+      {quickStart ? <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4">
+        <h1 className="text-center text-2xl font-black">{l('Get started','सुरुवात करा','शुरू करें')}</h1>
+        {[[ 'book',l('Add your first book','पहिले पुस्तक जोडा','पहली किताब जोड़ें')],['restore',l('Import local backup','स्थानिक बॅकअप आयात करा','स्थानीय बैकअप आयात करें')],['drive',l('Restore from Google Drive','Google Drive वरून पुनर्संचयित करा','Google Drive से बहाल करें')],['premium',l('Sign in as Premium user','प्रीमियम वापरकर्ता म्हणून प्रवेश करा','प्रीमियम उपयोगकर्ता के रूप में साइन इन करें')]].map(([action,title])=><button key={action} type="button" onClick={()=>onQuickStart(action)} className={'quick-card quick-'+action}><i aria-hidden="true" className={'fa-solid fa-'+({book:'book-medical',restore:'file-import',drive:'cloud-arrow-down',premium:'crown'}[action])}/><span>{title}</span><span aria-hidden="true">›</span></button>)}
         <button type="button" onClick={()=>onQuickStart('home')} className="p-3 text-sm font-bold">{l('Skip for now','आत्ता वगळा','अभी छोड़ें')}</button>
       </div> : <>
-        <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-6 text-center">
-          <div className="grid h-44 w-44 place-items-center rounded-full bg-teal-100 text-[#1E7E72]"><i aria-hidden="true" className={'fa-solid fa-'+slides[slide][0]+' text-7xl'}/></div>
+        <div onTouchStart={e=>{gesture.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchEnd={swipe} onTouchCancel={()=>{gesture.current=null;}} className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-6 text-center">
+          <img src={'/tour/TourSlide'+(slide+1)+(language === 'en' ? '' : '.'+language)+'.svg'} alt="" className="w-full max-w-[320px] h-auto" />
           <h1 className="text-2xl font-black">{slides[slide][1]}</h1><p>{slides[slide][2]}</p>
-          <div className="flex gap-2">{slides.map((_,i)=><button key={i} type="button" aria-label={String(i+1)} aria-current={i===slide} onClick={()=>setSlide(i)} className={'h-3 w-3 rounded-full '+(i===slide?'bg-teal-700':'bg-teal-200')}/>)}</div>
         </div>
+          <div className="mb-4 flex justify-center gap-2">{slides.map((_,i)=><button key={i} type="button" aria-label={String(i+1)} aria-current={i===slide} onClick={()=>setSlide(i)} className={'h-3 w-3 rounded-full '+(i===slide?'bg-teal-700':'bg-teal-200')}/>)}</div>
         <footer className="flex items-center justify-between"><button type="button" onClick={()=>setQuick(true)} className="p-3 font-bold">{l('Skip','वगळा','छोड़ें')}</button><button type="button" onClick={()=>slide===2?setQuick(true):setSlide(slide+1)} className="rounded-xl bg-[#1E7E72] px-6 py-3 font-bold text-white">{slide===2?l('Get started','सुरुवात करा','शुरू करें'):l('Next','पुढे','आगे')} ›</button></footer>
       </>}
+      <img src="/horizontal-colored-logo.png" alt="Bwise Library" className="mx-auto mt-4 h-10 w-36 shrink-0 object-contain" />
     </section>;
   }
 
@@ -71,8 +91,8 @@ export default function FirstRunSetup({ step, onChooseLanguage, onFinish, onQuic
     </section>;
   }
 
-  return <div className="fixed inset-0 z-[90] flex flex-col items-center justify-end bg-[#F6FAF9] pt-[var(--safe-top)]">
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[#183531]"><img src="/horizontal-colored-logo.png" alt="B-wise Library" className="w-64 max-w-full object-contain"/></div>
+  return <div className="fixed inset-0 z-[90] flex flex-col items-center justify-end permissions-backdrop pt-[var(--safe-top)]">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[#183531]"><img src="/horizontal-logo.png" alt="Bwise Library" className="w-64 max-w-full object-contain"/></div>
     <section role="dialog" aria-modal="true" aria-labelledby="setup-permissions" className="permissions-sheet max-h-full w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pt-5 pb-[calc(1.25rem+var(--safe-bottom))]">
       <h2 id="setup-permissions" className="text-xl font-black text-forest">{t('setup.permissions')}</h2>
       <p className="mt-1 text-sm text-slate-600">{t('setup.explanation')}</p>

@@ -4,6 +4,9 @@
     "history": "History"
   },
   "setup": {
+    "morningToggle": "Morning reading reminder",
+    "morningTitle": "Your shelf misses you",
+    "morningBody": "Pick up where you left off.",
     "language": "Choose language",
     "permissions": "Permissions Needed",
     "explanation": "These permissions are optional. You can continue without granting them.",
@@ -111,8 +114,13 @@
     "removedBook": "Book removed from library"
   },
   "premium": {
+    "heroTitle": "Unlock Your Complete Library",
+    "heroDetail": "Seamless cloud sync, instant ISBN scanning, and effortless lending tracking across all your devices.",
+    "syncChip": "Auto Sync",
+    "scanChip": "Instant Scan",
+    "reminderChip": "Smart Reminders",
     "featureLauncher": "Dedicated Premium app launcher icon",
-    "title": "B-wise Library Premium",
+    "title": "Bwise Library Premium",
     "promptTitle": "Save your library data",
     "promptDetail": "Back up automatically and restore on another Android phone with the same Google account.",
     "get": "Get Premium",

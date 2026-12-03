@@ -76,7 +76,7 @@ export default function ReadingYear({ books, completions, readingGoal, monthlyRe
       <span className="text-xs font-bold text-stone-600">{t('year.years')}</span>
       {[currentYear, currentYear - 1, currentYear - 2, currentYear - 3].map(value =>
         <button key={value} type="button" aria-pressed={value === year} onClick={() => { setYear(value); setEditing(''); setSelectedMonth(null); }}
-          className={`rounded-full px-4 py-2 text-sm font-bold ${value === year ? 'bg-forest text-white' : 'bg-white text-forest'}`}>{number(value)}</button>)}
+          className={`rounded-full px-4 py-2 text-sm font-bold ${value === year ? 'bg-[#122926] text-white shadow ring-2 ring-teal-200' : 'bg-[#3A534F] text-white'}`}>{number(value)}</button>)}
     </div>
     <div className="flex items-center gap-5 rounded-2xl bg-gradient-to-br from-[#073837] via-[#08645c] to-[#073837] p-5 text-white shadow-lg">
       <div role="img" aria-label={goal ? percentage + '%' : number(total)} className="grid h-28 w-28 shrink-0 place-items-center rounded-full p-2 shadow-lg"
@@ -86,7 +86,7 @@ export default function ReadingYear({ books, completions, readingGoal, monthlyRe
       <div className="min-w-0 flex-1 space-y-2">
         <p className="font-bold">{t(total === 1 ? 'year.oneRead' : 'year.booksRead', { count: number(total) })}{goal > 0 && <> • {t('year.moreToGo', { count: number(remaining) })}</>}</p>
         {goal > 0 && <div className="flex flex-wrap gap-2 text-xs font-bold">
-          <span className={`rounded-full px-2 py-1 ${pace === 'behind' ? 'bg-amber-200 text-amber-950' : 'bg-teal-200 text-teal-950'}`}>{t('year.' + pace)}</span>
+          <span className="inline-flex items-center gap-2 rounded-[10px] bg-[#F3D27A] px-2.5 py-1.5 text-[#183531]"><i aria-hidden="true" className="fa-solid fa-stopwatch"/>{t('year.' + pace)}</span>
         </div>}
       </div>
     </div>

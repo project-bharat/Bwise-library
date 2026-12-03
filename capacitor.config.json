@@ -15,6 +15,10 @@
       "backgroundColor": "#1E3535",
       "showSpinner": false
     },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_bwise",
+      "iconColor": "#183531"
+    },
     "SystemBars": {
       "style": "DARK",
       "insetsHandling": "disable"

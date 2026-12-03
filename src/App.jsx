@@ -9,7 +9,7 @@ import PremiumFlow from './components/PremiumFlow';
 import { isNative } from './native/storage';
 import FirstRunSetup from './components/FirstRunSetup';
 import { hideNativeSplash, setLightNavigationBackground } from './native/init';
-import { scheduleDueDateNotifications } from './native/dueNotifications';
+import { scheduleDueDateNotifications, scheduleMorningReminder } from './native/dueNotifications';
 import { saveAndShareBlob, isShareCancel } from './native/files';
 import { getLocalDateKey, formatDisplayDate, getStatusBadgeStyle, displayStatus, EMPTY_INITIAL_DATA } from './utils';
 import { formatLocaleDate, formatLocaleNumber, setLanguage as persistLanguage } from './i18n';
@@ -84,6 +84,21 @@ export default function App() {
   const handleLanguageChange = (lang) => { persistLanguage(lang); };
   const openLanguageSetup = () => { setDrawerOpen(false); setSetup('language-change'); };
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
+  const [morningReminder, setMorningReminder] = useState(() => localStorage.getItem('bwise-morning-reminder') !== 'off');
+  const [scanRequest, setScanRequest] = useState(0);
+  useEffect(() => {
+    if (isNative()) libraryPremium.setShortcutLanguage({language}).catch(error => console.warn('[shortcuts]', error));
+  }, [language]);
+  useEffect(() => {
+    if (bootSplash || setup) return;
+    let current = true;
+    const refresh = () => {
+      if (current && document.visibilityState === 'visible') scheduleMorningReminder(morningReminder).catch(error => console.warn('[morning reminder]', error));
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => { current = false; document.removeEventListener('visibilitychange', refresh); };
+  }, [morningReminder, language, bootSplash, setup]);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [loadingState, setLoadingState] = useState({ text: 'Loading data...', visible: true, isSuccess: false });
   const [activeTab, setActiveTab] = useState('home');
@@ -641,6 +656,7 @@ export default function App() {
     ].filter(Boolean))].sort((a, b) => a.localeCompare(b));
     return [
       { key: 'currentStatus', label: 'Status', options: options('currentStatus', config.currentStatuses) },
+      { key: 'readingStatus', label: 'Reading Stage', options: options('readingStatus', ['UNREAD','READING','FINISHED']) },
       { key: 'category', label: 'Category', options: options('category', config.categories) },
       { key: 'location', label: 'Location', options: options('location', config.locations) },
       { key: 'language', label: 'Language', options: options('language') },
@@ -684,7 +700,10 @@ export default function App() {
   // ---- Android hardware back button: close overlays -> go up one screen -> home -> exit ----
   const backRef = useRef(null);
   backRef.current = () => {
-    if (setup) return true;
+    if (setup) {
+      if (setup === 'tour' || setup === 'quick') window.dispatchEvent(new Event('tour-back'));
+      return true;
+    }
     const coverPreview = document.querySelector('dialog[data-cover-preview][open]');
     if (coverPreview) { coverPreview.close(); return true; }
     if (premiumScreen) { setPremiumScreen(null); return true; }
@@ -719,7 +738,10 @@ export default function App() {
     let active = true;
     const openShortcut = (url) => {
       if (!url || !String(url).startsWith('bwise://')) return;
-      if (String(url).includes('new-book')) {
+      if (String(url) === 'bwise://scan-isbn') {
+        setActiveTab('shelfCheck');
+        setScanRequest(value => value + 1);
+      } else if (String(url).includes('new-book')) {
         setActiveTab('books');
         setBookModal({ isNew: true, book: {} });
       } else if (String(url).includes('wishlist-book')) {
@@ -727,9 +749,20 @@ export default function App() {
         setWishlistModal({ isNew: true, item: {} });
       }
     };
+    const openReading = () => {
+      if (!sessionStorage.getItem('bwise-open-reading')) return;
+      sessionStorage.removeItem('bwise-open-reading');
+      setSearchQuery('');
+      setBookFilters({ readingStatus: ['READING'] });
+      setAlertsOpen(false);
+      setDrawerOpen(false);
+      setActiveTab('books');
+    };
+    window.addEventListener('bwise-open-reading', openReading);
+    openReading();
     CapApp.addListener('appUrlOpen', event => openShortcut(event?.url)).then(h => { listener = h; });
     CapApp.getLaunchUrl().then(result => { if (active && result?.url) openShortcut(result.url); }).catch(() => {});
-    return () => { active = false; if (listener) listener.remove(); };
+    return () => { window.removeEventListener('bwise-open-reading', openReading); active = false; if (listener) listener.remove(); };
   }, []);
 
   if (!bootSplash && splashMinElapsed && setup) return <>
@@ -772,7 +805,7 @@ export default function App() {
           </div>
         </div>
       )}
-    <FirstRunSetup step={setup} onFinish={finishSetup} onQuickStart={action => {
+    <FirstRunSetup step={setup} onTourBack={() => setSetup('tour')} onFinish={finishSetup} onQuickStart={action => {
         if (action === "restore") { backupFileInputRef.current.value = ""; backupFileInputRef.current.click(); return; }
         if (action === "premium" || action === "drive") { setPremiumQuickStart(true); setAccountModal(true); return; }
         localStorage.setItem("bwise-first-run-complete", "1"); setSetup("");
@@ -859,7 +892,7 @@ export default function App() {
           id="appHeader"
           className="fixed inset-x-0 top-0 z-40 flex items-center justify-between space-x-3 text-white shadow-[0_4px_20px_rgba(0,0,0,0.25)]"
         >
-          <div className="flex-1 relative">
+          {activeTab !== 'readingYear' && <div className="flex-1 relative">
             <div className="relative rounded-full transition-all duration-200 p-[1px] group focus-within:p-[1.5px]"
                  style={{
                    background: searchQuery.trim().length > 0
@@ -957,8 +990,8 @@ export default function App() {
                 })()}
               </div>
             )}
-          </div>
-          <div className="flex items-center space-x-1 flex-none">
+          </div>}
+          <div className="!ml-auto flex items-center space-x-1 flex-none">
             <button onClick={() => setDrawerOpen(true)} className="relative p-2 text-white hover:opacity-80 active:scale-95 transition-all text-sm" title={t('legacy.Local library and backup status: saved on this phone')}>
               <i className="fa-solid fa-cloud-arrow-up"></i>
             </button>
@@ -978,6 +1011,11 @@ export default function App() {
               <h3 className="text-xs font-black uppercase tracking-wide">{t('legacy.Notifications')}</h3>
               <button onClick={() => setAlertsOpen(false)} aria-label={t('legacy.Close notifications')}><i className="fa-solid fa-xmark"></i></button>
             </div>
+            {isNative() && <label className="flex items-center justify-between gap-3 border-b px-3 py-2 text-xs font-bold">{t('setup.morningToggle')}<input type="checkbox" checked={morningReminder} onChange={e => {
+              const enabled = e.target.checked;
+              localStorage.setItem('bwise-morning-reminder', enabled ? 'on' : 'off');
+              setMorningReminder(enabled);
+            }}/></label>}
             {dueAlertBooks.length > 0 && <div className="p-3 border-b border-sand/40 space-y-2">
               <p className="text-[10px] font-black uppercase text-rose-700">{t('counts.dueLoans', { count: formatKpiNumber(dueAlertBooks.length) })}</p>
               {dueAlertBooks.slice(0, 5).map(book => {
@@ -1061,7 +1099,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'shelfCheck' && <ShelfCheck previousQuery={shelfReturn.current} onOpen={(book, query) => {
+          {activeTab === 'shelfCheck' && <ShelfCheck scanRequest={scanRequest} onScanRequestHandled={()=>setScanRequest(0)} previousQuery={shelfReturn.current} onOpen={(book, query) => {
             shelfReturn.current = query; setSelectedBook(book); setActiveTab('bookDetail');
           }} books={appData.books || []} onAdd={book => setBookModal({isNew: true, book, skipInitialLookup: true})} />}
           {activeTab === 'reports' && <ReportsPage books={appData.books || []} people={appData.people || []} wishlist={appData.wishlist || []}

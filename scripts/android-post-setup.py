@@ -52,7 +52,9 @@ if activity_match and 'android:name=".MainActivity"' in activity_match.group(0):
         for alias, icon, enabled in (
             ('FreeLauncher', 'ic_launcher', 'true'),
             ('PremiumLauncher', 'ic_launcher_premium', 'false'),
+            ('LibraryLauncher', 'ic_launcher', 'false'),
         ):
+            shortcut_meta = '<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />' if alias == 'FreeLauncher' else ''
             activity += f'''
         <activity-alias
             android:name=".{alias}"
@@ -62,7 +64,7 @@ if activity_match and 'android:name=".MainActivity"' in activity_match.group(0):
             android:enabled="{enabled}"
             android:exported="true">
             {launcher_intent}
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+            {shortcut_meta}
         </activity-alias>'''
     s = s[:activity_match.start()] + activity + s[activity_match.end():]
     print('manifest: launcher shortcuts and bwise deep links configured')
@@ -73,11 +75,14 @@ xml_dir = os.path.join(ROOT, 'src', 'main', 'res', 'xml')
 os.makedirs(xml_dir, exist_ok=True)
 shortcuts_xml = '''<?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut android:shortcutId="new_book" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_add_book" android:shortcutLongLabel="@string/shortcut_add_book_long">
+    <shortcut android:shortcutId="new_book" android:enabled="true" android:icon="@drawable/ic_shortcut_add_book" android:shortcutShortLabel="@string/shortcut_add_book" android:shortcutLongLabel="@string/shortcut_add_book_long">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://new-book" />
     </shortcut>
-    <shortcut android:shortcutId="wishlist_book" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_add_wishlist" android:shortcutLongLabel="@string/shortcut_add_wishlist_long">
+    <shortcut android:shortcutId="wishlist_book" android:enabled="true" android:icon="@drawable/ic_shortcut_add_wishlist" android:shortcutShortLabel="@string/shortcut_add_wishlist" android:shortcutLongLabel="@string/shortcut_add_wishlist_long">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://wishlist-book" />
+    </shortcut>
+    <shortcut android:shortcutId="scan_isbn" android:enabled="true" android:icon="@drawable/ic_shortcut_scan_isbn" android:shortcutShortLabel="@string/shortcut_scan_isbn">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://scan-isbn" />
     </shortcut>
 </shortcuts>
 '''
@@ -93,6 +98,7 @@ else:
     strings_xml = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
 shortcut_strings = {
     'default_web_client_id': escape(os.getenv('GOOGLE_WEB_CLIENT_ID', '')),
+    'shortcut_scan_isbn': 'Scan ISBN',
     'shortcut_add_book': 'Add book',
     'shortcut_add_book_long': 'Add a book to your library',
     'shortcut_add_wishlist': 'Add wishlist',
@@ -121,6 +127,11 @@ premium_res = os.path.join(
     'Bwise_Brand_Assets', 'premium', 'icon', 'android', 'res'
 )
 android_res = os.path.join(ROOT, 'src', 'main', 'res')
+shutil.copytree(os.path.join(os.path.dirname(__file__), '..', 'native', 'res'), android_res, dirs_exist_ok=True)
+if 'com.google.firebase.messaging.default_notification_icon' not in s:
+    s = s.replace('</application>', '''    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_bwise" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/bwise_notification" />
+    </application>''', 1)
 shutil.copytree(premium_res, android_res, dirs_exist_ok=True, ignore=shutil.ignore_patterns('drawable'))
 os.makedirs(os.path.join(android_res, 'drawable'), exist_ok=True)
 shutil.copyfile(
