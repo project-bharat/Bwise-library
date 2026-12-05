@@ -196,17 +196,24 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
             </div>
           </>
         )}
-        {(message || (cloud && state.error)) && <p role="status" className="rounded-xl bg-white p-3 text-sm text-forest">{t(`premium.${message || state.error}`)}</p>}
-        {busy && <p role="status" className="text-sm text-forest">{t('premium.working')}</p>}
+        {cloud && (message || state.error) && <p role="status" className="rounded-xl bg-white p-3 text-sm text-forest">{t(`premium.${message || state.error}`)}</p>}
+        {cloud && busy && <p role="status" className="text-sm text-forest">{t('premium.working')}</p>}
       </div>
       {cloud && <div aria-hidden="true" className="h-[var(--safe-bottom)] shrink-0 bg-white" />}
       {!cloud && (
         <footer className="shrink-0 space-y-2 border-t border-forest/10 bg-white px-5 py-3 pb-[calc(.75rem+var(--safe-bottom))] text-center">
-          <button type="button" className={primary} disabled={busy || (!state.pro && !selected)} onClick={() => run(async () => {
+          <button type="button" className={primary} disabled={busy} onClick={() => run(async () => {
+            if (!state.pro) {
+              if (!isNative()) throw new Error('billingUnavailable');
+              const offers = await libraryPremium.products();
+              setProducts(offers);
+              if (!offers[plan]) throw new Error('billingUnavailable');
+            }
             const next = state.pro ? state : await libraryPremium.buy({ plan });
             onState(next);
             if (next.pro) onScreen('cloud');
           })}>{t(state.pro ? 'premium.cloud' : 'premium.buy')}</button>
+          {(message || busy) && <p role="status" className="text-sm font-bold text-forest">{t('premium.'+(busy ? 'working' : message))}</p>}
           {state.pro || <p className="text-xs text-stone-600">{terms}</p>}
           {isNative() && !state.pro && (
             <button type="button" className="min-h-11 px-2 text-sm font-bold text-forest" disabled={busy} onClick={() => run(async () => {

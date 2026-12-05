@@ -258,3 +258,9 @@ button.journey-status { background: linear-gradient(110deg,#16453d,#287767); bor
 .suggestion-preview em {color:#526a65;font-size:12px;font-style:normal}
 .suggestion-add {position:absolute;left:80px;right:8px;bottom:8px;height:32px;border-radius:999px;background:#183531;color:white;font-size:12px;font-weight:600}
 .suggestion-add:disabled {background:#d8f3ec;color:#183531}
+
+.glass-tabs {background:linear-gradient(145deg,rgba(22,65,60,.88),rgba(14,49,46,.77));backdrop-filter:blur(16px) saturate(140%);border:1px solid #ffffff38;box-shadow:0 5px 18px #10312c40,inset 0 1px #ffffff33}
+.nav-mark,.nav-plus {grid-area:1/1;pointer-events:none;animation:nav-swap 8s infinite}
+.nav-mark {width:27px;height:27px;object-fit:contain;animation-delay:-4s}
+@keyframes nav-swap {0%,38%,100%{opacity:1;transform:rotate(0)}48%,88%{opacity:0;transform:rotate(85deg)}95%{opacity:0;transform:rotate(-35deg)}}
+@media(prefers-reduced-motion:reduce){.nav-plus,.nav-mark{animation:none}.nav-mark{display:none}}

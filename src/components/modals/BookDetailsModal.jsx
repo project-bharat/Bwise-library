@@ -1,3 +1,4 @@
+import EditionResults from '../EditionResults';
 import EditionTags from '../EditionTags';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import EditionDetails from './EditionDetails';
@@ -12,13 +13,23 @@ import { libraryApi } from '../../native/libraryApi';
 import { getLocalDateKey, formatDisplayDate } from '../../utils';
 
 import { editionLanguages, mergeEditionTags } from '../../editionFields';
-import { lookupEdition } from '../../bookMetadata';
+import { lookupEdition, searchBookMetadataPage } from '../../bookMetadata';
 import { isbn13 } from '../../isbn';
 
 // DIALOG 1: EDIT BOOK DETAILS (With Location Dropdown, Default Current_Status='My Collection')
-export default function BookDetailsModal({ authors = [], people = [], isNew, initial, config, initialEdition, skipInitialLookup, onAddReader, onClose, onSuccess }) {
+export default function BookDetailsModal({ books = [], authors = [], people = [], isNew, initial, config, initialEdition, skipInitialLookup, onAddReader, onClose, onSuccess }) {
   const { t, language: uiLanguage } = useTranslation();
   const [isbn, setIsbn] = useState(initial.isbn || '');
+  const [query,setQuery]=useState(initial.isbn || '');
+  const [results,setResults]=useState([]);
+  const [resultsOpen,setResultsOpen]=useState(false);
+  const [copyOf,setCopyOf]=useState(initial.copyOf || null);
+  const l=(en,mr,hi)=>uiLanguage==='mr'?mr:uiLanguage==='hi'?hi:en;
+  const original=books.find(b=>b.id===copyOf);
+  const family=original?books.filter(b=>(b.copyGroup||b.id)===(original.copyGroup||original.id)):[];
+  const number=1+Math.max(0,...family.map(b=>b.copyNumber||1));
+  const suffix=new Intl.PluralRules('en',{type:'ordinal'}).select(number);
+  const copyLabel=l(number+({one:'st',two:'nd',few:'rd'}[suffix]||'th')+' copy','प्रत '+number,'प्रति '+number);
   const [rating, setRating] = useState(initial.rating || '');
   const [tags, setTags] = useState(initial.tags || []);
   const [tagDraft, setTagDraft] = useState('');
@@ -94,6 +105,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
       if (!scanned) return;
       const code = isbn13(scanned);
       if (!code) { setFeedback('invalid'); return; }
+      setQuery(code);
       setIsbn(code);
       await lookup(code);
     } catch { setFeedback('camera'); }
@@ -102,13 +114,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
   useEffect(() => {
     if (isNew && !skipInitialLookup && isbn13(initial.isbn) && !initial.title) lookup(initial.isbn);
   }, []);
-  async function lookup(code) {
-    const id = ++lookupId.current;
-    setFeedback('loading');
-    try {
-      const result = await lookupEdition(code);
-      if (lookupId.current !== id) return;
-      if (result) {
+  function fillEdition(result, selected = false) {
         setRetrievedEdition(result);
         if (editionLanguages.includes(result.language) && !edited.current.has('language')) setLanguage(value => value || result.language);
         if (result.category && !edited.current.has('category')) setCategory(value => value || canonicalCategory(result.category));
@@ -116,8 +122,41 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
         if (result.pageCount && !edited.current.has('pageCount')) setPageCount(value => value || result.pageCount);
         if (!edited.current.has('tags') && result.tags?.length) setTags(value => mergeEditionTags(value, result.tags));
         if (result.coverData) setCover(value => value.data ? value : { data: result.coverData, source: 'isbn', name: '' });
-        if (!edited.current.has('title')) setTitle(value => value.trim() ? value : result.title);
-        if (!edited.current.has('author')) setAuthor(value => value.trim() ? value : result.author);
+        if (!edited.current.has('title')) setTitle(value => !selected && value.trim() ? value : result.title || '');
+        if (!edited.current.has('author')) setAuthor(value => !selected && value.trim() ? value : result.author || '');
+  }
+  function choose(result) {
+    const code=isbn13(result.isbn);
+    const match=isNew && (books.find(b=>b.id===result.id) || (code && books.find(b=>isbn13(b.isbn)===code && b.currentStatus!=='WISHLISTED')));
+    if(match && !window.confirm(match.title+' — '+t('shelf.copy')+'?')) return false;
+    setCopyOf(match?.id || null);
+    setQuery(code);setIsbn(code);fillEdition(result,true);setFeedback('found');setResultsOpen(false);
+    return true;
+  }
+  async function search() {
+    const code=isbn13(query);
+    if(code) { setIsbn(code);return lookup(code); }
+    if (/^[0-9Xx -]{10,}$/.test(query)) {setFeedback('invalid');return;}
+    const id=++lookupId.current, term=query.trim().toLocaleLowerCase();
+    const local=books.filter(b=>b.currentStatus!=='WISHLISTED' && [b.title,b.subtitle,b.author].some(v=>v?.toLocaleLowerCase().includes(term)));
+    setFeedback('loading');
+    let online=[];
+    try { online=(await searchBookMetadataPage(query.trim())).books; }
+    catch { if(id===lookupId.current&&!local.length){setFeedback('offline');return;} }
+    if(id!==lookupId.current)return;
+    const found=[...new Map([...online,...local].map(b=>[isbn13(b.isbn)||[b.title,b.author,b.publisher].join('|'),b])).values()];
+    setResults(found);setFeedback(found.length?'matches':'missing');
+  }
+  async function lookup(code) {
+    const id = ++lookupId.current;
+    const existing=isNew && books.find(b=>isbn13(b.isbn)===isbn13(code) && b.currentStatus!=='WISHLISTED');
+    if(existing) { if (!choose(existing)) {setFeedback('');setIsbn('');setQuery('');} return; }
+    setFeedback('loading');
+    try {
+      const result = await lookupEdition(code);
+      if (lookupId.current !== id) return;
+      if (result) {
+        fillEdition(result);
       }
       setFeedback(result ? 'found' : 'missing');
     } catch {
@@ -140,18 +179,18 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    const handleKeyDown = (e) => { if (e.key === 'Escape' && !preview && !showEditionDetails) onClose(); };
+    const handleKeyDown = (e) => { if (e.key === 'Escape' && !resultsOpen && !preview && !showEditionDetails) onClose(); };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, preview, showEditionDetails]);
+  }, [onClose, preview, showEditionDetails,resultsOpen]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!title.trim() && !isbn13(isbn)) return alert(t('legacy.Book title is required'));
-    if (isbn.trim() && !isbn13(isbn)) return alert(t('shelf.invalid'));
+    if ((isbn.trim() && !isbn13(isbn)) || (!isbn && /^[0-9Xx -]{10,}$/.test(query))) return alert(t('shelf.invalid'));
     setIsSubmitting(true);
     const payload = {
-      ...initial,
+      ...initial, copyOf, subtitle: retrievedEdition?.subtitle ?? initial.subtitle,
       coverData: cover.data,
       coverSource: cover.source,
       coverName: cover.name,
@@ -192,7 +231,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
       <header className="edition-header">
         <div className="mx-auto flex max-w-xl items-center gap-2 px-3 py-2">
           <h2 id="book-entry-title" className="min-w-0 flex-1 text-lg font-black leading-tight">
-            {isNew ? t('legacy.New Book Entry') : t('legacy.Edit Book Details')}
+            {original ? original.title+' · '+copyLabel : isNew ? t('legacy.New Book Entry') : t('legacy.Edit Book Details')}
           </h2>
           {canScan && !lockedIsbn && <button type="button" disabled={scanBusy} className="edition-scan entry-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
           <button type="button" onClick={onClose} className="h-10 w-9 shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
@@ -210,22 +249,24 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
           <i aria-hidden="true" className="fa-solid fa-camera text-xl" /><span className="sr-only">{t('meta.takePhoto')}</span>
         </button>
       </div>}
+      {resultsOpen && <EditionResults books={results} selectLabel={l('Use this edition','ही आवृत्ती निवडा','यह संस्करण चुनें')} onClose={()=>setResultsOpen(false)} onSelect={choose}/>}
       {showEditionDetails && retrievedEdition && <EditionDetails edition={retrievedEdition} onClose={()=>setShowEditionDetails(false)}/>}
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-xl space-y-3 px-3 py-4">
             <section className="edition-card">
               <div className="flex items-end gap-2">
-                <label className="edition-field flex-1">ISBN
-                  <input readOnly={lockedIsbn} autoCapitalize="off" autoCorrect="off" value={isbn} onChange={e => { lookupId.current++; setFeedback(''); setIsbn(e.target.value); }} />
+                <label className="edition-field flex-1">{lockedIsbn?'ISBN':l('ISBN, title or subtitle','ISBN, शीर्षक किंवा उपशीर्षक','ISBN, शीर्षक या उपशीर्षक')}
+                  <input readOnly={lockedIsbn} autoCapitalize="off" autoCorrect="off" value={query} onKeyDown={e=>{if(e.key==='Enter'&&!lockedIsbn){e.preventDefault();if(query.trim()) search();}}} onChange={e => { lookupId.current++; setFeedback(''); setCopyOf(null);setQuery(e.target.value);setIsbn(isbn13(e.target.value));setRetrievedEdition(null); }} />
                 </label>
-                {!lockedIsbn && <button type="button" disabled={!isbn13(isbn) || feedback === 'loading'} className="edition-submit gap-2 px-3" onClick={() => lookup(isbn)}>
+                {!lockedIsbn && <button type="button" disabled={!query.trim() || feedback === 'loading'} className="edition-submit gap-2 px-3" onClick={search}>
                   <i className="fa-solid fa-magnifying-glass" />{t('shelf.search')}
                 </button>}
               </div>
               {feedback && <p role="status" className={['found','loading'].includes(feedback) ? 'edition-found flex items-center gap-2' : 'text-sm text-slate-700'}>
                 {feedback === 'found' && <i className="fa-regular fa-circle-check" />}{feedback === 'loading' && <i aria-hidden="true" className="fa-solid fa-spinner fa-spin" />}
-                {feedback === 'loading' ? t('meta.loadingBook') : t((['invalid', 'camera'].includes(feedback) ? 'shelf.' : 'meta.') + feedback)}
+                {feedback === 'matches' ? l(results.length+' matching books found',results.length+' जुळणारी पुस्तके',results.length+' मिलती-जुलती किताबें') : feedback === 'loading' ? t('meta.loadingBook') : t((['invalid', 'camera'].includes(feedback) ? 'shelf.' : 'meta.') + feedback)}
+              {feedback === 'matches' && <button type="button" className="ml-2 rounded-lg bg-teal-100 px-2 py-1 font-bold" onClick={()=>setResultsOpen(true)}>{l('View results','निकाल पहा','परिणाम देखें')}</button>}
               {feedback === 'found' && <button type="button" className="ml-auto shrink-0 rounded-lg border border-teal-300 px-2 py-1 text-xs font-bold" onClick={()=>setShowEditionDetails(true)}>{uiLanguage === 'mr' ? 'तपशील पहा' : uiLanguage === 'hi' ? 'विवरण देखें' : 'See details'}</button>}</p>}
             </section>
 

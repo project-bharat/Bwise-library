@@ -71,7 +71,7 @@ export default function ReadingYear({ books, completions, readingGoal, monthlyRe
   }
 
   return <section className="space-y-4">
-    <h1 className="text-2xl font-black text-forest">{t('year.title')}</h1>
+
     <div className="flex flex-wrap items-center gap-2" aria-label={t('year.years')}>
       <span className="text-xs font-bold text-stone-600">{t('year.years')}</span>
       {[currentYear, currentYear - 1, currentYear - 2, currentYear - 3].map(value =>

@@ -12,8 +12,9 @@ import BrandingFooter from './BrandingFooter';
 import { displayStatus, formatDisplayDate, getStatusBadgeStyle } from '../utils';
 
 // STREAMLINED BOOK PROFILE & "BOOK JOURNEY" TIMELINE
-export default function BookJourneyPage({ book, onUpdated, onEditDetails, onEditStatus, onNavigateToPerson, onExportPdf, onCallDeveloper, onCopyTitle, onOpenTag }) {
-  const { t } = useTranslation();
+export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated, onEditDetails, onEditStatus, onNavigateToPerson, onExportPdf, onCallDeveloper, onCopyTitle, onOpenTag }) {
+  const { t, language } = useTranslation();
+  const family = copies.filter(b => String(b.copyGroup || b.id) === String(book.copyGroup || book.id));
   const [pickCover, setPickCover] = useState(false);
   const [preview, setPreview] = useState(false);
   useEffect(() => {
@@ -76,6 +77,9 @@ export default function BookJourneyPage({ book, onUpdated, onEditDetails, onEdit
 
   return (
     <div id="book-journey-report" className="space-y-2.5 pb-4">
+      {family.length > 1 && <div className="flex flex-wrap gap-2">{family.map((copy,i)=><button type="button" key={copy.id} aria-pressed={copy.id===book.id} className={copy.id===book.id?'edition-submit px-3':'search-shortcut'} onClick={()=>onSelectCopy(copy)}>
+        {language==='mr'?'प्रत':language==='hi'?'प्रति':'Copy'} {copy.copyNumber || i+1} · {displayValue(copy.location)} {copy.person && '· '+copy.person}
+      </button>)}</div>}
       {pickCover && <JourneyCoverPicker book={book} onUpdated={onUpdated} onClose={()=>setPickCover(false)} />}
       {preview && book.coverData && <CoverPreview src={book.coverData} title={book.title} onClose={() => setPreview(false)} />}
       <div className="no-print py-0.5 px-1 flex items-center justify-end">

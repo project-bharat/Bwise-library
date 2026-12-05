@@ -48,3 +48,31 @@ test('book and wishlist values survive promotion, enrichment, edits and backup r
     assert.equal(blank.amount,null);
   }
 });
+
+test('linked copies share reading progress and keep separate loans across restore', async t => {
+  const server = await createServer({server:{middlewareMode:true, hmr:false, watch:null}, appType:'custom'});
+  t.after(() => server.close());
+  const files = new Map();
+  const localStorage = {
+    getItem: key => files.get(key) ?? null,
+    setItem: (key, value) => files.set(key, value),
+    removeItem: key => files.delete(key)
+  };
+  const { libraryApi } = await server.ssrLoadModule('/src/native/libraryApi.js');
+  const { mutateLocal } = await server.ssrLoadModule('/src/native/localDb.js');
+  globalThis.window = {localStorage};
+  t.after(() => { delete globalThis.window; });
+  const original=(await libraryApi.saveBook({title:'Ramayan',isbn:'9780062641540',location:'Shelf A',readingStatus:'READING'})).books[0];
+  const added=await libraryApi.saveBook({title:original.title,isbn:original.isbn,copyOf:original.id,location:'Shelf B'});
+  const copy=added.books[1];
+  assert.equal(copy.readingStatus,'READING');
+  assert.equal(copy.copyNumber,2);
+  await libraryApi.saveBook({id:copy.id,readingStatus:'FINISHED',currentStatus:'LENT',location:'To Person',person:'Reader',personStatus:'Holding'});
+  const restored=await libraryApi.importFullBackup(await libraryApi.exportFullBackup('json'));
+  assert.equal(restored.books[0].location,'Shelf A');
+  assert.equal(restored.books[0].journey.length,0);
+  assert.equal(restored.books[0].readingStatus,'FINISHED');
+  assert.equal(restored.books[1].journey[0].person,'Reader');
+  assert.equal(restored.books[0].copyGroup,restored.books[1].copyGroup);
+  assert.equal(restored.readingCompletions.length,1);
+});

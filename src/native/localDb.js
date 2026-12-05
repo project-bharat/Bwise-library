@@ -34,7 +34,7 @@ function normalizePayload(value) {
   const readingCompletions = Array.isArray(source.readingCompletions) ? source.readingCompletions.filter(item => item?.bookId != null) : [];
   const known = new Set(readingCompletions.map(item => String(item.bookId)));
   for (const book of books) {
-    if (!book?.id || known.has(String(book.id))) continue;
+    if (!book?.id || (book.copyGroup && String(book.copyGroup)!==String(book.id)) || known.has(String(book.id))) continue;
     const entry = book.journey?.find?.(item => isFinishedReading(item?.readingStatus || item?.newStatus) && /^\d{4}-\d{2}-\d{2}/.test(item.changeDate));
     if (entry || isFinishedReading(book.readingStatus)) {
       readingCompletions.push({ bookId: book.id, completedAt: entry?.changeDate.slice(0, 10) || '', legacy: !entry });
@@ -213,7 +213,7 @@ function nextId(prefix) {
 }
 
 function recordFinishedBook(payload, book, completedAt) {
-  const bookId = String(book.id || '');
+  const bookId = String(book.copyGroup || book.id || '');
   if (!bookId) return;
   const index = payload.readingCompletions.findIndex(item => String(item.bookId) === bookId);
   if (index >= 0) {
@@ -317,7 +317,7 @@ async function mutateLocalNow(method, args = []) {
       return clone(rebuildPeople(payload));
 
     case 'saveBook': {
-      const { journeyNote = '', ...book } = value || {};
+      const { journeyNote = '', copyOf, ...book } = value || {};
       const index = payload.books.findIndex(item => String(item.id) === String(book.id) && book.id !== '');
       if (index >= 0) {
         const previous = payload.books[index];
@@ -348,12 +348,28 @@ async function mutateLocalNow(method, args = []) {
             notes: journeyNote || `Updated status to ${merged.currentStatus || 'current stage'}${reading}${borrower}${due}`
           });
         }
+        if (previous.copyGroup && previous.readingStatus !== merged.readingStatus) {
+          for (const sibling of payload.books) {
+            if (sibling.copyGroup === previous.copyGroup) sibling.readingStatus = merged.readingStatus;
+          }
+        }
         payload.books[index] = { ...merged, journey };
       } else {
         book.id = book.id || nextId('book');
+        if (copyOf) {
+          const original = payload.books.find(b => String(b.id) === String(copyOf));
+          if (!original) throw new Error('Original copy unavailable');
+          const group = original.copyGroup || original.id;
+          original.copyGroup = group;
+          original.copyNumber ||= 1;
+          const siblings = payload.books.filter(b => b.copyGroup === group);
+          book.copyGroup = group;
+          book.copyNumber = Math.max(...siblings.map(b => b.copyNumber || 1)) + 1;
+          book.readingStatus = original.readingStatus || 'UNREAD';
+        }
         book.createdAt ||= new Date().toISOString();
         book.updatedAt = new Date().toISOString();
-        if (isFinishedReading(book.readingStatus)) recordFinishedBook(payload, book, book.finishedAt || getLocalDateKey());
+        if (!copyOf && isFinishedReading(book.readingStatus)) recordFinishedBook(payload, book, book.finishedAt || getLocalDateKey());
         payload.books.push({ ...book, journey: Array.isArray(book.journey) ? book.journey : [] });
       }
       break;
@@ -393,6 +409,11 @@ async function mutateLocalNow(method, args = []) {
             promiseReturnDate: merged.promiseReturnDate || '',
             notes: `Updated status to ${merged.currentStatus || 'current stage'}${merged.readingStatus ? ` · Reading: ${merged.readingStatus}` : ''}${merged.person ? ` · Reader: ${merged.person}` : ''}${merged.promiseReturnDate ? ` · Due: ${merged.promiseReturnDate}` : ''}`
           });
+        }
+        if (previous.copyGroup && previous.readingStatus !== merged.readingStatus) {
+          for (const sibling of payload.books) {
+            if (sibling.copyGroup === previous.copyGroup) sibling.readingStatus = merged.readingStatus;
+          }
         }
         payload.books[index] = { ...merged, journey };
       }

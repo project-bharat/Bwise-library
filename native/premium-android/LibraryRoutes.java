@@ -24,11 +24,17 @@ public final class LibraryRoutes extends Plugin {
 
     private synchronized void capture(Intent intent) {
         if (intent == null) return;
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         String url = intent.getDataString();
+        String prefix = getContext().getPackageName() + ".shortcut.";
+        String action = intent.getAction();
+        if (url == null && action != null && action.startsWith(prefix))
+            url = "bwise://" + action.substring(prefix.length());
         if (!"bwise://new-book".equals(url) && !"bwise://wishlist-book".equals(url) && !"bwise://scan-isbn".equals(url)) return;
         String id = intent.getStringExtra("bwise_request");
         if (id == null) id = UUID.randomUUID().toString();
         intent.setData(null);
+        intent.setAction(Intent.ACTION_MAIN);
         if (id.equals(routes.getString("handled", ""))) return;
         routes.edit().putString("url", url).putString("id", id).apply();
         notifyListeners("requested", current());

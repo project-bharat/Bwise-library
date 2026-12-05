@@ -274,10 +274,11 @@ export default function App() {
     let active = true;
     let unsubscribe = null;
     initializeAccountAuth()
-      .then(({ configured, auth, reason }) => {
+      .then(({ configured, auth, reason, user }) => {
         if (!active) return;
         setAccountConfigured(configured);
         setAccountSetupReason(reason);
+        if (user) setAccountUser(user);
         if (auth) unsubscribe = observeAccount(setAccountUser);
       })
       .catch((error) => {
@@ -331,13 +332,17 @@ export default function App() {
         setActiveTab('home');
         setPremiumScreen(premiumQuickStart === 'drive' ? 'cloud' : next.pro ? null : 'prompt');
       } catch {
-        if (active) { setAccountModal(false); setSetup('quick'); }
+        if (active) {
+          setAccountModal(false);
+          localStorage.setItem('bwise-first-run-complete','1'); setSetup('');
+          setPremiumScreen('plans');
+        }
       } finally { if (active) setPremiumQuickStart(false); }
     })();
     return () => { active = false; };
   }, [premiumQuickStart, accountUser]);
-  const handleGoogleSignIn = () => signInWithGoogle();
-  const handleGoogleSignOut = () => signOutAccount();
+  const handleGoogleSignIn = async () => { const result = await signInWithGoogle(); setAccountUser(result.user); };
+  const handleGoogleSignOut = async () => { await signOutAccount(); setAccountUser(null); };
 
   // Contextual KPIs Tailored for Each Screen
   const currentKpis = useMemo(() => {
@@ -775,12 +780,15 @@ export default function App() {
     };
     window.addEventListener('bwise-open-reading', openReading);
     openReading();
+    const readPending = () => launcherRoutes.pending().then(openShortcut).catch(error=>console.warn('[launcher]',error));
+    const onVisible = () => { if(document.visibilityState === 'visible') readPending(); };
+    document.addEventListener('visibilitychange',onVisible);
     launcherRoutes.addListener('requested', openShortcut).then(async handle => {
       if (!active) { await handle.remove(); return; }
       listener = handle;
       openShortcut(await launcherRoutes.pending());
     }).catch(error => console.warn('[launcher]', error));
-    return () => { window.removeEventListener('bwise-open-reading', openReading); active = false; if (listener) listener.remove(); };
+    return () => { document.removeEventListener('visibilitychange',onVisible); window.removeEventListener('bwise-open-reading', openReading); active = false; if (listener) listener.remove(); };
   }, []);
 
   useEffect(() => {
@@ -1648,7 +1656,7 @@ export default function App() {
 
           {/* TAB 6: DEDICATED SINGLE BOOK JOURNEY & LIFECYCLE TIMELINE PAGE */}
           {activeTab === 'bookDetail' && selectedBook && (
-            <BookJourneyPage
+            <BookJourneyPage copies={appData.books} onSelectCopy={setSelectedBook}
               onUpdated={setAppData}
               book={(appData.books || []).find(b => b.id === selectedBook.id) || selectedBook}
               onEditDetails={() => setBookModal({ isNew: false, book: (appData.books || []).find(b => b.id === selectedBook.id) || selectedBook })}
@@ -1673,7 +1681,7 @@ export default function App() {
 
       <div className="system-footer-fill" />
       {activeTab !== 'search' && <nav aria-label={t('nav.primary')} className="floating-library-nav fixed z-40 mx-auto flex max-w-xl items-center gap-2">
-        <div className="grid h-14 min-w-0 flex-1 grid-cols-5 items-stretch rounded-full bg-[#183531] p-1 text-white shadow-lg">
+        <div className="glass-tabs grid h-14 min-w-0 flex-1 grid-cols-5 items-stretch rounded-full bg-[#183531] p-1 text-white shadow-lg">
           {[
             ['home', 'house', 'legacy.Home'],
             ['books', 'book-bookmark', 'legacy.Books'],
@@ -1692,13 +1700,14 @@ export default function App() {
         </div>
         <button type="button" onClick={() => setBookModal({ isNew: true, book: {} })} aria-label={t('legacy.New Entry')}
           className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#14B8A6] to-[#0F766E] text-2xl text-white shadow-lg active:scale-95">
-          <i aria-hidden="true" className="fa-solid fa-plus" />
+          <i aria-hidden="true" className="nav-plus fa-solid fa-plus" />
+          <img aria-hidden="true" alt="" className="nav-mark" src="/brand-white.png" />
         </button>
       </nav>}
 
       {/* MID-CENTER MODALS WITH EXPLICIT FEEDBACK */}
       {bookModal && (
-        <BookDetailsModal key={bookModal.shortcutKey}
+        <BookDetailsModal books={appData.books} key={bookModal.shortcutKey}
           authors={authorNames}
           people={appData.people}
           isNew={bookModal.isNew}

@@ -41,7 +41,7 @@ export default function AccountModal({ configured, setupReason, user, onClose, o
             <p className="text-xs text-stone-600">
               {t('legacy.Signed in as')} <strong className="text-charcoal">{user.email || user.displayName}</strong>
             </p>
-            <p className="text-xs text-stone-500">{t('legacy.Drive sync is not available yet.')}</p>
+
             <button
               onClick={() => handleAction(onSignOut)}
               disabled={busy}
