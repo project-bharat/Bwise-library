@@ -22,6 +22,5 @@ export function canonicalCategory(value) {
 }
 export function categoriesForDisplay(values = [], language = getLanguage()) {
   return [...new Set(values.map(canonicalCategory).filter(Boolean))]
-    .filter(value => language !== 'en' || !/[\u0900-\u097F]/.test(value))
     .sort((a,b) => categoryLabel(a,language).localeCompare(categoryLabel(b,language), language));
 }

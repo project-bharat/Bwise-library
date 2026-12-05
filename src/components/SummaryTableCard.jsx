@@ -85,7 +85,7 @@ export default function SummaryTableCard({ id, title, badge, rows, onRowClick, o
                         {categoryLabel(b.category) || t('legacy.General')}
                       </button>
                       <span>•</span>
-                      <span>{displayValue(b.language) || t('legacy.English')}</span>
+                      <span>{displayValue(b.language) || '—'}</span>
                     </p>
                   </td>
                   <td className="px-2 py-1.5 text-[10px] text-stone-600 truncate font-semibold">

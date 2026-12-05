@@ -78,7 +78,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
   }, [scanRequest]);
   function add(book = {}) {
     const { title, author, category, language, amount, tags, pageCount, coverData, coverSource, coverName, isbn } = book;
-    onAdd({ title, author, category, language, amount, tags, pageCount, coverData, coverSource, coverName, isbn: isbn13(isbn) || edition });
+    onAdd({ title, author, category, language, amount, tags, pageCount, coverData, coverSource, coverName, isbn: isbn13(isbn) }, book.dataSource ? book : null);
   }
   const local=[...exact,...related];
   const visible=online.books.filter(book=>Object.entries(filters).every(([key,value])=>!value||fieldValue(book,key)===value));
@@ -88,7 +88,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
     {details&&<EditionDetails edition={details} onClose={()=>setDetails(null)} onAdd={book=>{setDetails(null);add(book);}}/>}
     <form className="space-y-3" onSubmit={e=>{e.preventDefault();check(input);}}>
       {canScan&&<button type="button" disabled={scanning} onClick={scan} className={button+' w-full bg-forest text-white'}><i className="fa-solid fa-barcode mr-2"/>{l('Scan ISBN','ISBN स्कॅन करा','ISBN स्कैन करें')}</button>}
-      <div className="flex gap-2"><input aria-label={l('ISBN, title or author','ISBN, शीर्षक किंवा लेखक','ISBN, शीर्षक या लेखक')} placeholder={l('ISBN, title or author','ISBN, शीर्षक किंवा लेखक','ISBN, शीर्षक या लेखक')} className="min-w-0 flex-1 rounded-xl border bg-white p-3" value={input} onChange={e=>{searchId.current++;setInput(e.target.value);setQuery('');setError('');setOnline({status:'',books:[]});setHasMore(false);setMoreBusy(false);setFilters({});}}/>
+      <div className="grid gap-2"><input aria-label={l('ISBN, title or author','ISBN, शीर्षक किंवा लेखक','ISBN, शीर्षक या लेखक')} placeholder={l('ISBN, title or author','ISBN, शीर्षक किंवा लेखक','ISBN, शीर्षक या लेखक')} className="min-w-0 flex-1 rounded-xl border bg-white p-3" value={input} onChange={e=>{searchId.current++;setInput(e.target.value);setQuery('');setError('');setOnline({status:'',books:[]});setHasMore(false);setMoreBusy(false);setFilters({});}}/>
       <button disabled={!input.trim()} className={button+' bg-forest text-white'}>{t('shelf.search')}</button></div>
     </form>
     {error&&<p role="alert" className="rounded-xl bg-rose-50 p-3">{t('shelf.'+error)}</p>}
@@ -98,11 +98,11 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
     </section>}
     {online.status&&<p role="status" className="rounded-xl bg-teal-50 p-3 text-sm font-bold">{online.status==='loading'?<><i className="fa-solid fa-spinner fa-spin mr-2"/>{l('Searching for book data...','पुस्तकाची माहिती शोधत आहे...','पुस्तक की जानकारी खोज रहे हैं...')}</>:t('meta.'+online.status)}</p>}
     {online.books.length>0&&<section className="space-y-3"><h2 className="font-black">{l('Found online','ऑनलाइन सापडले','ऑनलाइन मिले')} ({visible.length})</h2>
-      <div className="flex flex-wrap gap-2">{fields.map(([key,label])=>{const values=[...new Set(online.books.map(b=>fieldValue(b,key)).filter(Boolean))].sort();return values.length>0&&<select key={key} aria-label={label} value={filters[key]||''} onChange={e=>setFilters(old=>({...old,[key]:e.target.value}))} className="max-w-[46%] rounded-full border border-teal-200 bg-white px-2 py-1 text-xs font-bold"><option value="">{label}</option>{values.map(v=><option key={v} value={v}>{key==='language'?displayValue(v):v}</option>)}</select>})}
+      <div className="flex gap-2 overflow-x-auto pb-1">{fields.map(([key,label])=>{const values=[...new Set(online.books.map(b=>fieldValue(b,key)).filter(Boolean))].sort();return values.length>0&&<select key={key} aria-label={label} value={filters[key]||''} onChange={e=>setFilters(old=>({...old,[key]:e.target.value}))} className="max-w-[46%] shrink-0 rounded-full border border-teal-200 bg-white px-2 py-1 text-xs font-bold"><option value="">{label}</option>{values.map(v=><option key={v} value={v}>{key==='language'?displayValue(v):v}</option>)}</select>})}
       {Object.values(filters).some(Boolean)&&<button type="button" className={pill} onClick={()=>setFilters({})}>{l('Reset','रीसेट','रीसेट')}</button>}</div>
-      {visible.map(book=><article key={book.lookupId||book.isbn} className="flex gap-3 rounded-xl bg-white p-3">
-        <div className="grid h-28 w-20 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700">{book.coverData?<img src={book.coverData} alt="" className="h-full w-full rounded-lg object-contain"/>:<i className="fa-solid fa-book text-xl"/>}</div>
-        <div className="min-w-0 flex-1"><div className="flex justify-end"><button type="button" onClick={()=>setDetails(book)} className="text-xs font-bold text-teal-700">{l('More details','अधिक तपशील','अधिक विवरण')} ›</button></div><h3 className="font-bold">{book.title}</h3><p className="text-sm">{book.author}</p><p className="text-xs text-slate-500">{[displayValue(book.language),book.pageCount,book.publisher,book.publishedDate].filter(Boolean).join(' · ')}</p><div className="mt-2 flex justify-end"><button type="button" className={pill} onClick={()=>add(book)}>{l('+ Add to My Library','+ ग्रंथालयात जोडा','+ लाइब्रेरी में जोड़ें')}</button></div></div>
+      {visible.map(book=><article key={book.lookupId||book.isbn} className="flex items-start gap-3 rounded-xl bg-white p-3">
+        <div className="grid h-28 w-20 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700">{book.coverData?<img src={book.coverData} alt="" className="h-full w-full rounded-lg object-contain object-top"/>:<i className="fa-solid fa-book text-xl"/>}</div>
+        <div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><h3 className="min-w-0 break-words font-bold">{book.title}</h3><button type="button" onClick={()=>setDetails(book)} className="shrink-0 text-xs font-bold text-teal-700">{l('More details','अधिक तपशील','अधिक विवरण')} ›</button></div><p className="text-sm">{book.author}</p><p className="text-xs text-slate-500">{[displayValue(book.language),book.pageCount,book.publisher,book.publishedDate].filter(Boolean).join(' · ')}</p><div className="mt-2 flex justify-end"><button type="button" className={pill} onClick={()=>add(book)}>{l('+ Add to My Library','+ ग्रंथालयात जोडा','+ लाइब्रेरी में जोड़ें')}</button></div></div>
       </article>)}
       {hasMore&&<button type="button" disabled={moreBusy} onClick={loadMore} className={button+' w-full bg-teal-100'}>{moreBusy?l('Loading...','लोड होत आहे...','लोड हो रहा है...'):l('Load More','आणखी पहा','और देखें')}</button>}
     </section>}

@@ -1,3 +1,4 @@
+import { readBackupFile } from './native/readBackupFile';
 import { displayValue } from './i18n';
 import { categoryLabel } from './genres';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -85,6 +86,8 @@ export default function App() {
   const openLanguageSetup = () => { setDrawerOpen(false); setSetup('language-change'); };
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
   const [morningReminder, setMorningReminder] = useState(() => localStorage.getItem('bwise-morning-reminder') !== 'off');
+  const [pendingShortcut, setPendingShortcut] = useState(null);
+  const shortcutSession = useRef(false);
   const [scanRequest, setScanRequest] = useState(0);
   useEffect(() => {
     if (isNative()) libraryPremium.setShortcutLanguage({language}).catch(error => console.warn('[shortcuts]', error));
@@ -123,7 +126,7 @@ export default function App() {
         const lastPrompt = Number(localStorage.getItem('bwise-premium-prompt') || 0);
         if (!state.pro && (!lastPrompt || Date.now() - lastPrompt >= 7 * 86400000)) {
           const offers = await libraryPremium.products();
-          if (active && Object.keys(offers).length) {
+          if (active && !shortcutSession.current && Object.keys(offers).length) {
             localStorage.setItem('bwise-premium-prompt', String(Date.now()));
             setPremiumScreen(current => current || 'prompt');
           }
@@ -302,7 +305,10 @@ export default function App() {
         if (!active) return;
         setPremiumState(next);
         setAccountModal(false);
-        if (next.pro) { localStorage.setItem('bwise-first-run-complete','1'); setSetup(''); setPremiumScreen('cloud'); } else { setSetup('quick'); }
+        localStorage.setItem('bwise-first-run-complete', '1');
+        setSetup('');
+        setActiveTab('home');
+        setPremiumScreen(premiumQuickStart === 'drive' ? 'cloud' : next.pro ? null : 'prompt');
       } catch {
         if (active) { setAccountModal(false); setSetup('quick'); }
       } finally { if (active) setPremiumQuickStart(false); }
@@ -581,26 +587,18 @@ export default function App() {
     }
   };
 
-  const handleImportBackupFile = (e) => {
-    const file = e.target.files && e.target.files[0];
+  const handleImportBackupFile = async event => {
+    const file = event.target.files?.[0];
     if (!file) return;
     setDrawerOpen(false);
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const text = String(reader.result || '');
-        const counts = libraryApi.previewFullBackup(text);
-        setRestoreConfirmFile({ fileName: file.name, text, counts });
-      } catch (error) {
-        triggerStatus(t('values.Could not restore: {{error}}', {error: error.message}), false);
-        if (backupFileInputRef.current) backupFileInputRef.current.value = '';
-      }
-    };
-    reader.onerror = () => {
+    try {
+      const text = await readBackupFile(file);
+      const counts = libraryApi.previewFullBackup(text);
+      setRestoreConfirmFile({ fileName: file.name, text, counts });
+    } catch (error) {
+      triggerStatus(t('values.Could not restore: {{error}}', {error: error.message}), false);
       if (backupFileInputRef.current) backupFileInputRef.current.value = '';
-      triggerStatus(t('values.Could not read the file'), false);
-    };
-    reader.readAsText(file);
+    }
   };
 
   const executeRestore = () => {
@@ -701,11 +699,15 @@ export default function App() {
   const backRef = useRef(null);
   backRef.current = () => {
     if (setup) {
+      if (restoreConfirmFile) { setRestoreConfirmFile(null); return true; }
+      if (accountModal) { setAccountModal(false); setPremiumQuickStart(false); return true; }
+      if (setup === 'language-change') { setSetup(''); return true; }
       if (setup === 'tour' || setup === 'quick') window.dispatchEvent(new Event('tour-back'));
       return true;
     }
     const coverPreview = document.querySelector('dialog[data-cover-preview][open]');
     if (coverPreview) { coverPreview.close(); return true; }
+    if (!window.dispatchEvent(new Event('bwise-edition-back', {cancelable:true}))) return true;
     if (premiumScreen) { setPremiumScreen(null); return true; }
     if (openBookFilter) { setOpenBookFilter(null); return true; }
     if (restoreConfirmFile) { setRestoreConfirmFile(null); return true; }
@@ -736,37 +738,61 @@ export default function App() {
     if (!isNative()) return undefined;
     let listener = null;
     let active = true;
-    const openShortcut = (url) => {
-      if (!url || !String(url).startsWith('bwise://')) return;
-      if (String(url) === 'bwise://scan-isbn') {
-        setActiveTab('shelfCheck');
-        setScanRequest(value => value + 1);
-      } else if (String(url).includes('new-book')) {
-        setActiveTab('books');
-        setBookModal({ isNew: true, book: {} });
-      } else if (String(url).includes('wishlist-book')) {
-        setActiveTab('wishlist');
-        setWishlistModal({ isNew: true, item: {} });
-      }
+    // BridgeActivity delivers ACTION_VIEW through appUrlOpen on cold and warm launches.
+    // Consume that retained event once, after the library and the WebView are ready.
+    const openShortcut = ({url}) => {
+      if (!active || !['bwise://new-book','bwise://wishlist-book','bwise://scan-isbn'].includes(url)) return;
+      shortcutSession.current = true;
+      setPendingShortcut({url});
     };
     const openReading = () => {
       if (!sessionStorage.getItem('bwise-open-reading')) return;
       sessionStorage.removeItem('bwise-open-reading');
-      setSearchQuery('');
-      setBookFilters({ readingStatus: ['READING'] });
-      setAlertsOpen(false);
-      setDrawerOpen(false);
-      setActiveTab('books');
+      shortcutSession.current = true;
+      setPendingShortcut({url:'bwise://currently-reading'});
     };
     window.addEventListener('bwise-open-reading', openReading);
     openReading();
-    CapApp.addListener('appUrlOpen', event => openShortcut(event?.url)).then(h => { listener = h; });
-    CapApp.getLaunchUrl().then(result => { if (active && result?.url) openShortcut(result.url); }).catch(() => {});
+    CapApp.addListener('appUrlOpen', openShortcut).then(handle => { if (active) listener = handle; else handle.remove(); });
     return () => { window.removeEventListener('bwise-open-reading', openReading); active = false; if (listener) listener.remove(); };
   }, []);
 
+  useEffect(() => {
+    if (!pendingShortcut || bootSplash || !splashMinElapsed) return;
+    // An explicit launcher action takes precedence for this session. An unfinished
+    // first-run flow remains available on the next ordinary launch.
+    setSetup('');
+    setPremiumQuickStart(false);
+    setPendingShortcut(null);
+    setDrawerOpen(false);
+    setAlertsOpen(false);
+    setOpenBookFilter(null);
+    setStatusModal(null);
+    setPersonModal(null);
+    setAdminConfigModal(null);
+    setAccountModal(false);
+    setRestoreConfirmFile(null);
+    setPremiumScreen(null);
+    setSearchQuery('');
+    setBookModal(null);
+    setWishlistModal(null);
+    if (pendingShortcut.url === 'bwise://currently-reading') {
+      setBookFilters({readingStatus:['READING']});
+      setActiveTab('books');
+    } else if (pendingShortcut.url === 'bwise://scan-isbn') {
+      setActiveTab('shelfCheck');
+      setScanRequest(value => value + 1);
+    } else if (pendingShortcut.url === 'bwise://wishlist-book') {
+      setActiveTab('wishlist');
+      setWishlistModal({isNew:true, item:{}, shortcutKey:performance.now()});
+    } else {
+      setActiveTab('books');
+      setBookModal({isNew:true, book:{}, shortcutKey:performance.now()});
+    }
+  }, [pendingShortcut, bootSplash, splashMinElapsed]);
+
   if (!bootSplash && splashMinElapsed && setup) return <>
-    <input type="file" accept="*/*,.json,.csv,application/json,text/csv,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('year.import')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
+    <input type="file" accept="*/*,.json,.csv,.zip,application/zip,application/json,text/csv,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('year.import')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
     {accountModal && <div className="fixed inset-0 z-[120]"><AccountModal configured={accountConfigured} setupReason={accountSetupReason} user={accountUser} onClose={()=>{setAccountModal(false);setPremiumQuickStart(false);setSetup('quick');}} onSignIn={handleGoogleSignIn} onSignOut={handleGoogleSignOut}/></div>}
     {restoreConfirmFile && (
         <div className="fixed inset-0 z-[125] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-fade-in">
@@ -807,7 +833,7 @@ export default function App() {
       )}
     <FirstRunSetup step={setup} onTourBack={() => setSetup('tour')} onFinish={finishSetup} onQuickStart={action => {
         if (action === "restore") { backupFileInputRef.current.value = ""; backupFileInputRef.current.click(); return; }
-        if (action === "premium" || action === "drive") { setPremiumQuickStart(true); setAccountModal(true); return; }
+        if (action === "premium" || action === "drive") { setPremiumQuickStart(action); setAccountModal(true); return; }
         localStorage.setItem("bwise-first-run-complete", "1"); setSetup("");
         if (action === "book") { setActiveTab("books"); setBookModal({isNew:true,book:{}}); }
       }} onChooseLanguage={code => {
@@ -872,7 +898,7 @@ export default function App() {
       />
       <PremiumFlow key={premiumScreen ? 'open' : 'closed'} screen={premiumScreen} onScreen={setPremiumScreen}
         state={premiumState} onState={setPremiumState} onRestored={setAppData} />
-      <input type="file" accept="*/*,.json,.csv,application/json,text/csv,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('year.import')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
+      <input type="file" accept="*/*,.json,.csv,.zip,application/zip,application/json,text/csv,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('year.import')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
 
       {accountModal && (
         <AccountModal
@@ -992,7 +1018,7 @@ export default function App() {
             )}
           </div>}
           <div className="!ml-auto flex items-center space-x-1 flex-none">
-            <button onClick={() => setDrawerOpen(true)} className="relative p-2 text-white hover:opacity-80 active:scale-95 transition-all text-sm" title={t('legacy.Local library and backup status: saved on this phone')}>
+            <button onClick={() => setPremiumScreen('cloud')} className="relative p-2 text-white hover:opacity-80 active:scale-95 transition-all text-sm" aria-label={t('premium.cloud')} title={t('premium.cloud')}>
               <i className="fa-solid fa-cloud-arrow-up"></i>
             </button>
             <button onClick={() => setAlertsOpen(value => !value)} className="relative p-2 text-white hover:opacity-80 active:scale-95 transition-all text-sm" title={t('legacy.Notifications and reminders')} aria-label={t('legacy.Notifications')}>
@@ -1101,7 +1127,7 @@ export default function App() {
 
           {activeTab === 'shelfCheck' && <ShelfCheck scanRequest={scanRequest} onScanRequestHandled={()=>setScanRequest(0)} previousQuery={shelfReturn.current} onOpen={(book, query) => {
             shelfReturn.current = query; setSelectedBook(book); setActiveTab('bookDetail');
-          }} books={appData.books || []} onAdd={book => setBookModal({isNew: true, book, skipInitialLookup: true})} />}
+          }} books={appData.books || []} onAdd={(book, edition) => setBookModal({isNew: true, book, edition, skipInitialLookup: true})} />}
           {activeTab === 'reports' && <ReportsPage books={appData.books || []} people={appData.people || []} wishlist={appData.wishlist || []}
             onExport={(report, title) => handleExportPdf('library-report', 'B-wise-' + report + '.pdf', title)} />}
           {activeTab === 'readingYear' && <><ReadingYear books={appData.books || []} completions={appData.readingCompletions || []} readingGoal={appData.config.readingGoal}
@@ -1247,14 +1273,14 @@ export default function App() {
             <div className="space-y-3">
               {(() => {
                 // Collect inventory books flagged as wishlisted
-                const bookTitlesInInventory = new Set();
+                const wishlistInventoryIds = new Set();
                 const wishlistFromBooks = (appData.books || [])
                   .filter(b =>
                     String(b.readingStatus || '').toUpperCase() === 'WISHLISTED' ||
                     String(b.currentStatus || '').toUpperCase() === 'WISHLISTED'
                   )
                   .map(b => {
-                    bookTitlesInInventory.add((b.title || '').trim().toLowerCase());
+                    wishlistInventoryIds.add(String(b.id));
                     return {
                       id: b.id,
                       title: b.title,
@@ -1270,12 +1296,11 @@ export default function App() {
                 // Collect wishlist records; normalize and deduplicate if already in inventory
                 const wishlistFromRecords = [];
                 (appData.wishlist || []).forEach(w => {
-                  const titleKey = (w.title || '').trim().toLowerCase();
                   const rawSt = String(w.status || '').toLowerCase().trim();
                   const isInPoss = rawSt.includes('in possession') && !rawSt.includes('not in possession');
 
                   // If it's already represented via BOOK_RECORD, don't duplicate the row
-                  if (bookTitlesInInventory.has(titleKey)) return;
+                  if (w.id != null && wishlistInventoryIds.has(String(w.id))) return;
 
                   wishlistFromRecords.push({
                     id: w.id,
@@ -1389,7 +1414,7 @@ export default function App() {
                                       >
                                         {categoryLabel(w.category) || t('legacy.General')}
                                       </button>
-                                      <span className="text-[9px] text-stone-500 mt-0.5 block truncate">{displayValue(w.language) || t('legacy.English')}</span>
+                                      <span className="text-[9px] text-stone-500 mt-0.5 block truncate">{displayValue(w.language) || '—'}</span>
                                     </td>
                                     <td className="px-2 py-2 text-center">
                                       <span className={`text-[9.5px] font-black uppercase tracking-wider ${isAvailable ? 'text-emerald-700' : 'text-purple-700'}`}>
@@ -1448,8 +1473,8 @@ export default function App() {
                     <thead className="bg-moss text-white uppercase font-bold text-[9px] tracking-wider">
                       <tr>
                         <th className="px-3 py-2">{t('legacy.Reader Name')}</th>
-                        <th className="w-[4rem] px-1 py-2 text-center">{t('legacy.Books')}</th>
-                        <th className="w-[8.25rem] px-2 py-2 text-right no-print">{t('legacy.Action')}</th>
+                        <th className="w-[5.5rem] px-1 py-2 text-center">{t('legacy.Books')}</th>
+                        <th className="w-[5.75rem] px-1 py-2 text-right no-print">{t('legacy.Action')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-sand/30 font-medium text-charcoal">
@@ -1480,7 +1505,7 @@ export default function App() {
                           return (
                             <tr key={p.name} className="hover:bg-sand/10 transition-colors" onClick={() => { setSelectedPerson(p); setActiveTab('personDetail'); }}>
                               <td className="px-3 py-2.5">
-                                <button type="button" className="block w-full truncate text-left font-extrabold text-xs text-charcoal">{p.name}</button>
+                                <button type="button" data-pdf-text className="block w-full truncate text-left font-extrabold text-xs text-charcoal">{p.name}</button>
                                 <p className="text-[9px] text-stone-500 truncate">{p.phone || t('legacy.No mobile')} • {p.address || t('legacy.No address')}</p>
                               </td>
                               <td className="px-2 py-2.5 text-center">
@@ -1488,24 +1513,24 @@ export default function App() {
                                   {t(totalBooksCount === 1 ? 'counts.book' : 'counts.books', { count: formatKpiNumber(totalBooksCount) })}
                                 </span>
                               </td>
-                              <td className="px-2 py-2.5 text-right no-print">
-                                <div className="flex items-center justify-end gap-1" onClick={event => event.stopPropagation()}>
+                              <td className="px-0.5 py-1 text-right no-print">
+                                <div className="flex items-center justify-end gap-0" onClick={event => event.stopPropagation()}>
                                   {p.phone && (
-                                    <button onClick={() => handleDirectDial(p.phone)} className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-emerald-100 text-xs text-emerald-700 active:scale-90" title={t('legacy.Call')}>
+                                    <button onClick={() => handleDirectDial(p.phone)} className="grid h-9 w-7 shrink-0 place-items-center text-xs text-emerald-700 active:scale-90" title={t('legacy.Call')} aria-label={t('legacy.Call')}>
                                       <i className="fa-solid fa-phone"></i>
                                     </button>
                                   )}
                                   <button
                                     onClick={() => setPersonModal({ isNew: false, person: p })}
-                                    className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-teal-100 text-xs text-forest active:scale-90"
-                                    title={t('legacy.Edit reader profile')}
+                                    className="grid h-9 w-7 shrink-0 place-items-center text-xs text-forest active:scale-90"
+                                    title={t('legacy.Edit reader profile')} aria-label={t('legacy.Edit reader profile')}
                                   >
                                     <i className="fa-solid fa-pen"></i>
                                   </button>
                                   <button
                                     onClick={() => handleDeletePerson(p.name)}
-                                    className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-rose-100 text-xs text-rose-700 active:scale-90"
-                                    title={t('legacy.Delete reader')}
+                                    className="grid h-9 w-7 shrink-0 place-items-center text-xs text-rose-700 active:scale-90"
+                                    title={t('legacy.Delete reader')} aria-label={t('legacy.Delete reader')}
                                   >
                                     <i className="fa-solid fa-trash"></i>
                                   </button>
@@ -1714,12 +1739,13 @@ export default function App() {
 
       {/* MID-CENTER MODALS WITH EXPLICIT FEEDBACK */}
       {bookModal && (
-        <BookDetailsModal
+        <BookDetailsModal key={bookModal.shortcutKey}
           authors={authorNames}
           people={appData.people}
           isNew={bookModal.isNew}
           initial={bookModal.book}
           skipInitialLookup={bookModal.skipInitialLookup}
+          initialEdition={bookModal.edition}
           config={appData.config}
           onAddReader={() => setPersonModal({ isNew: true, person: {} })}
           onClose={() => setBookModal(null)}
@@ -1779,7 +1805,7 @@ export default function App() {
       )}
 
       {wishlistModal && (
-        <WishlistFormModal
+        <WishlistFormModal key={wishlistModal.shortcutKey}
           authors={authorNames}
           isNew={wishlistModal.isNew}
           initial={wishlistModal.item}

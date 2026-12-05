@@ -141,6 +141,8 @@ async function findEdition(isbn) {
     } else if (fallbackUnavailable) {
       throw new Error('lookupUnavailable');
     }
+    const editionName = record?.edition_name || edition?.edition_name;
+    if (info && editionName) info.edition = editionName;
     image ||= edition?.cover?.medium;
   }
   if (!info) {

@@ -38,7 +38,7 @@ final class LibraryShortcuts {
         int[] labels = {R.string.shortcut_add_book, R.string.shortcut_add_wishlist, R.string.shortcut_scan_isbn};
         ArrayList<ShortcutInfo> shortcuts = new ArrayList<>();
         for (int i = 0; i < paths.length; i++) {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("bwise://" + paths[i]), context, MainActivity.class);
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("bwise://" + paths[i]), context, ShortcutActivity.class);
             shortcuts.add(new ShortcutInfo.Builder(context, "library-" + paths[i])
                 .setActivity(launcher).setShortLabel(localized.getString(labels[i]))
                 .setIcon(Icon.createWithResource(context, icons[i])).setIntent(intent).setRank(i).build());
@@ -46,6 +46,7 @@ final class LibraryShortcuts {
         var existing = manager.getDynamicShortcuts();
         if (existing.size() == shortcuts.size() && shortcuts.stream().allMatch(shortcut ->
             existing.stream().anyMatch(old -> old.getId().equals(shortcut.getId()) &&
+                old.getIntent() != null && shortcut.getIntent().filterEquals(old.getIntent()) &&
                 launcher.equals(old.getActivity()) && shortcut.getShortLabel().equals(old.getShortLabel())))) return;
         manager.setDynamicShortcuts(shortcuts);
     }

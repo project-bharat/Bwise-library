@@ -60,13 +60,13 @@ export default function FirstRunSetup({ step, onChooseLanguage, onTourBack, onFi
       ['handshake', l('Track lending & borrowing','देवाणघेवाणीची नोंद ठेवा','उधार का हिसाब रखें'), l('Know who has your books, set return dates and reminders.','पुस्तके कोणाकडे आहेत ते पाहा, परताव्याच्या तारखा व स्मरणपत्रे ठेवा.','जानें किताबें किसके पास हैं, वापसी की तारीख और रिमाइंडर तय करें।')],
       ['chart-line', l('Wishlist & reading insights','इच्छासूची आणि वाचनाचा आढावा','इच्छासूची और पठन का विवरण'), l('Save books to buy and track reading goals and history.','घ्यायची पुस्तके जतन करा आणि वाचनाचे उद्दिष्ट व इतिहास पाहा.','खरीदने की किताबें सहेजें और पठन लक्ष्य व इतिहास देखें।')]
     ];
-    return <section className="fixed inset-0 z-[90] flex flex-col overflow-y-auto bg-[#F6FAF9] px-6 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] text-[#183531]">
-      {quickStart ? <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4">
+    return <section className="fixed inset-0 z-[90] flex flex-col overflow-hidden bg-[#F6FAF9] px-6 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] text-[#183531]">
+      {quickStart ? <div className="mx-auto flex w-full max-w-md min-h-0 flex-1 flex-col overflow-y-auto justify-[safe_center] gap-4">
         <h1 className="text-center text-2xl font-black">{l('Get started','सुरुवात करा','शुरू करें')}</h1>
         {[[ 'book',l('Add your first book','पहिले पुस्तक जोडा','पहली किताब जोड़ें')],['restore',l('Import local backup','स्थानिक बॅकअप आयात करा','स्थानीय बैकअप आयात करें')],['drive',l('Restore from Google Drive','Google Drive वरून पुनर्संचयित करा','Google Drive से बहाल करें')],['premium',l('Sign in as Premium user','प्रीमियम वापरकर्ता म्हणून प्रवेश करा','प्रीमियम उपयोगकर्ता के रूप में साइन इन करें')]].map(([action,title])=><button key={action} type="button" onClick={()=>onQuickStart(action)} className={'quick-card quick-'+action}><i aria-hidden="true" className={'fa-solid fa-'+({book:'book-medical',restore:'file-import',drive:'cloud-arrow-down',premium:'crown'}[action])}/><span>{title}</span><span aria-hidden="true">›</span></button>)}
         <button type="button" onClick={()=>onQuickStart('home')} className="p-3 text-sm font-bold">{l('Skip for now','आत्ता वगळा','अभी छोड़ें')}</button>
       </div> : <>
-        <div onTouchStart={e=>{gesture.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchEnd={swipe} onTouchCancel={()=>{gesture.current=null;}} className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-6 text-center">
+        <div onTouchStart={e=>{gesture.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchEnd={swipe} onTouchCancel={()=>{gesture.current=null;}} className="mx-auto flex max-w-md min-h-0 flex-1 flex-col overflow-y-auto items-center justify-[safe_center] gap-6 text-center">
           <img src={'/tour/TourSlide'+(slide+1)+(language === 'en' ? '' : '.'+language)+'.svg'} alt="" className="w-full max-w-[320px] h-auto" />
           <h1 className="text-2xl font-black">{slides[slide][1]}</h1><p>{slides[slide][2]}</p>
         </div>
@@ -84,7 +84,8 @@ export default function FirstRunSetup({ step, onChooseLanguage, onTourBack, onFi
       </div></header>
       <div className="mx-auto grid max-w-md gap-3 p-4">
         {SUPPORTED_LANGUAGES.map(code => <button type="button" key={code} lang={code} onClick={() => onChooseLanguage(code)}
-          className="flex min-h-12 items-center justify-between rounded-2xl border border-teal-100 bg-white px-4 text-left text-lg font-bold text-forest shadow-sm">
+          style={{'--monument': 'url(/monuments/Monument' + ({en:'English',mr:'Marathi',hi:'Hindi'}[code]) + '.svg)'}}
+          className="language-choice flex items-center justify-between rounded-2xl border border-teal-100 bg-white px-4 text-left text-lg font-bold text-forest shadow-sm">
           {LANGUAGE_LABELS[code]} <i aria-hidden="true" className="fa-solid fa-chevron-right text-xs" />
         </button>)}
       </div>

@@ -1,3 +1,4 @@
+import EditionTags from '../EditionTags';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import CoverPreview from '../CoverPreview';
 import { compactCover } from '../../coverImage';
@@ -22,6 +23,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
   const [language, setLanguage] = useState(initial.language || '');
   const [isbn, setIsbn] = useState(initial.isbn || '');
   const [lookupStatus, setLookupStatus] = useState('');
+  const [tagDraft, setTagDraft] = useState('');
   const [edition, setEdition] = useState(initial);
   const [coverBusy,setCoverBusy]=useState(false);
   const [preview,setPreview]=useState(false);
@@ -33,7 +35,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
   useEffect(() => () => { lookupId.current++; }, []);
 
   const [scanning, setScanning] = useState(false);
-  const edited = useRef(new Set());
+  const edited = useRef(new Set(initial.metadataLockedFields || []));
   const edit = (field, setter) => event => {
     edited.current.add(field);
     setter(event.target.value);
@@ -47,7 +49,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
       const code = isbn13(value);
       if (!code) { setLookupStatus('invalid'); return; }
       setIsbn(code);
-      if (code !== isbn13(isbn)) setEdition(old=>({tags:initial.tags,...(old.coverSource==='manual'?{coverData:old.coverData,coverSource:'manual',coverName:old.coverName}:{})}));
+      if (code !== isbn13(isbn)) setEdition(old=>({tags:old.tags,...(old.coverSource==='manual'?{coverData:old.coverData,coverSource:'manual',coverName:old.coverName}:{})}));
       await findEdition(code);
     } catch {
       setLookupStatus('camera');
@@ -64,7 +66,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
       if (id !== lookupId.current) return;
       setLookupStatus(result ? 'found' : 'missing');
       if (!result) return;
-      setEdition(value => ({ ...value, ...result, ...(value.coverSource==='manual'?{coverData:value.coverData,coverSource:'manual'}:{}), tags: mergeEditionTags(value.tags, result.tags) }));
+      setEdition(value => ({ ...value, ...result, ...(value.coverSource==='manual'?{coverData:value.coverData,coverSource:'manual'}:{}), tags: edited.current.has('tags') ? value.tags : mergeEditionTags(value.tags, result.tags) }));
       if (!edited.current.has('title')) setTitle(value => value.trim() || result.title);
       if (!edited.current.has('author')) setAuthor(value => value.trim() || result.author);
       if (result.category && !edited.current.has('category')) setCategory(value => value || canonicalCategory(result.category));
@@ -81,8 +83,8 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
   const [status, setStatus] = useState(isAlreadyInPossession ? 'in possession' : 'not in possession');
 
   const [amount, setAmount] = useState(initial.amount ?? '');
-  const [initialStatus, setInitialStatus] = useState('Purchased');
-  const [currentStatus, setCurrentStatus] = useState('COLLECTED');
+  const [initialStatus, setInitialStatus] = useState(initial.initialStatus || 'Purchased');
+  const [currentStatus, setCurrentStatus] = useState(initial.currentStatus || 'COLLECTED');
   const [notes, setNotes] = useState(initial.notes || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -104,12 +106,13 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
       coverSource: edition.coverSource,
       coverName: edition.coverName,
       pageCount: edition.pageCount,
-      tags: edition.tags,
+      metadataLockedFields: [...edited.current],
+      tags: mergeEditionTags(edition.tags, tagDraft.split(',')),
       title: title.trim(),
-      author: author.trim() || 'Unknown',
+      author: author.trim(),
       category,
-      language: language || 'English',
-      amount: parseFloat(amount) || 0,
+      language,
+      amount: amount === '' ? null : Number(amount),
       status: status,
       initialStatus: initialStatus,
       currentStatus: currentStatus,
@@ -141,7 +144,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
               <label className="edition-field flex-1">ISBN<input value={isbn} onChange={event => {
                 lookupId.current++;
                 setIsbn(event.target.value);
-                setEdition({ tags: initial.tags });
+                setEdition(old => ({tags:old.tags, ...(old.coverSource === 'manual' ? {coverData:old.coverData,coverSource:old.coverSource,coverName:old.coverName} : {})}));
                 setLookupStatus('');
               }} /></label>
               <button type="button" disabled={!isbn13(isbn) || lookupStatus === 'loading'} className="edition-submit gap-2 px-3" onClick={() => findEdition(isbn)}><i className="fa-solid fa-magnifying-glass" />{t('meta.lookup')}</button>
@@ -156,7 +159,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
               <label htmlFor="wish-author">{t('legacy.Author')}</label>
               <datalist id="wishlist-authors">{authors.map(name => <option key={name} value={name} />)}</datalist><input list="wishlist-authors" type="text" id="wish-author" value={author} onChange={edit('author', setAuthor)} placeholder={t('legacy.Author name')} />
             </div>
-</div><div className="flex w-24 shrink-0 flex-col items-center gap-2 rounded-lg bg-teal-50 p-1 text-teal-700">{edition.coverData ? <button type="button" onClick={()=>setPreview(true)}><img src={edition.coverData} alt="" className="h-28 w-full rounded-lg object-contain"/></button> : <i className="fa-solid fa-book grid h-28 place-items-center"/>}{edition.coverData&&<p className="w-20 truncate text-center text-[10px]" title={edition.coverName}>{fetchedCover?'ISBN / Online':edition.coverName||t('meta.takePhoto')}</p>}{!fetchedCover&&edition.coverData&&!changeCover&&<button type="button" className="text-xs font-bold" onClick={()=>setChangeCover(true)}>{uiLanguage==='mr'?'मुखपृष्ठ बदला':uiLanguage==='hi'?'कवर बदलें':'Change Cover'}</button>}{!fetchedCover&&(!edition.coverData||changeCover)&&<div className="flex gap-2">{[true,false].map(camera=>camera&&Capacitor.isNativePlatform()?<button key="native" type="button" disabled={coverBusy} onClick={nativePhoto} aria-label={t('meta.takePhoto')} className="grid h-9 w-9 place-items-center rounded-lg bg-white"><i className="fa-solid fa-camera"/></button>:<label key={String(camera)} className="grid h-9 w-9 cursor-pointer place-items-center rounded-lg bg-white" aria-label={t(camera?"meta.takePhoto":"meta.gallery")}><i className={camera?"fa-solid fa-camera":"fa-solid fa-image"}/><input type="file" accept="image/*" capture={camera?"environment":undefined} disabled={coverBusy} onChange={coverInput} className="sr-only"/></label>)}</div>}</div></div>{preview&&<CoverPreview src={edition.coverData} title={title} onClose={()=>setPreview(false)}/>} 
+</div><div className="flex w-24 shrink-0 flex-col items-center gap-2 rounded-lg bg-teal-50 p-1 text-teal-700">{edition.coverData ? <button type="button" onClick={()=>setPreview(true)}><img src={edition.coverData} alt="" className="h-28 w-full rounded-lg object-contain object-top"/></button> : <i className="fa-solid fa-book grid h-28 place-items-center"/>}{!fetchedCover&&edition.coverData&&!changeCover&&<button type="button" className="text-xs font-bold" onClick={()=>setChangeCover(true)}>{uiLanguage==='mr'?'मुखपृष्ठ बदला':uiLanguage==='hi'?'कवर बदलें':'Change Cover'}</button>}{!fetchedCover&&(!edition.coverData||changeCover)&&<div className="flex gap-2">{[true,false].map(camera=>camera&&Capacitor.isNativePlatform()?<button key="native" type="button" disabled={coverBusy} onClick={nativePhoto} aria-label={t('meta.takePhoto')} className="grid h-9 w-9 place-items-center rounded-lg bg-white"><i className="fa-solid fa-camera"/></button>:<label key={String(camera)} className="grid h-9 w-9 cursor-pointer place-items-center rounded-lg bg-white" aria-label={t(camera?"meta.takePhoto":"meta.gallery")}><i className={camera?"fa-solid fa-camera":"fa-solid fa-image"}/><input type="file" accept="image/*" capture={camera?"environment":undefined} disabled={coverBusy} onChange={coverInput} className="sr-only"/></label>)}</div>}</div></div>{preview&&<CoverPreview src={edition.coverData} title={title} onClose={()=>setPreview(false)}/>}
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="wish-category">{t('legacy.Category')}</label>
@@ -175,6 +178,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
                 </select>
               </div>
             </div>
+            <EditionTags tags={edition.tags || []} setTags={update=>{edited.current.add('tags'); setEdition(old=>({...old,tags:update(old.tags || [])}));}} tagDraft={tagDraft} setTagDraft={setTagDraft}/>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="wish-amount">{t('legacy.Amount (₹)')}</label>

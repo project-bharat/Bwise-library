@@ -124,7 +124,7 @@ export default function BookJourneyPage({ book, onUpdated, onEditDetails, onEdit
               </button>
               <span className="text-[9px] font-medium text-sand/80">• {displayValue(book.language)}</span>
               {book.pageCount > 0 && <span className="text-[9px] font-medium text-sand/80">• {book.pageCount} {t('meta.pages').toLocaleLowerCase()}</span>}
-              <span className="text-[9px] font-bold text-sand/90">• ₹{book.amount || 0}</span>
+              <span className="text-[9px] font-bold text-sand/90">• {book.amount == null || book.amount === '' ? '—' : '₹' + book.amount}</span>
             </div>
             <div className="flex items-center space-x-1.5 mt-1">
               <button

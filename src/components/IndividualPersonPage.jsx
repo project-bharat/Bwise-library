@@ -35,7 +35,7 @@ export default function IndividualPersonPage({ person, allBooks, onBack, onEditP
   const handleRowClick = (r) => {
     const isHolding = String(r.personStatus || '').toUpperCase() === 'HOLDING';
     const foundBook = (allBooks || []).find(b => String(b.id) === String(r.bookId));
-    const editPayload = foundBook ? { ...foundBook, person: person.name, personStatus: r.personStatus } : {
+    const editPayload = foundBook || {
       id: r.bookId,
       title: r.title,
       author: r.author,

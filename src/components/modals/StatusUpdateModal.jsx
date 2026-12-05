@@ -1,9 +1,26 @@
-import { displayValue } from '../../i18n';
+import { displayValue, formatLocaleDate, getLanguage } from '../../i18n';
 import { categoryLabel } from '../../genres';
 import React, { useState, useEffect } from 'react';
 import { formatDisplayDate, getLocalDateKey } from '../../utils';
 import { useTranslation } from '../../i18n/useTranslation';
 import { libraryApi } from '../../native/libraryApi';
+
+function JourneyDate({label, value, onChange}) {
+  const date = value && new Date(value + 'T12:00:00');
+  const formatted = date && Number.isFinite(date.getTime())
+    ? formatLocaleDate(date, { day: '2-digit', month: 'short', year: 'numeric' })
+    : '—';
+  return <label className="min-w-0">
+    <span className="text-[10px] font-bold text-stone-600">{label}</span>
+    <span className="relative flex min-h-12 items-center justify-between gap-1 rounded-xl border border-sand/60 bg-white px-2 text-sm focus-within:ring-2 focus-within:ring-teal-700">
+      <span aria-hidden="true">{getLanguage() === 'en' ? formatted.replace(/ /g, '-') : formatted}</span>
+      <i aria-hidden="true" className="fa-regular fa-calendar"/>
+      <input type="date" aria-label={label} value={value} onChange={e=>onChange(e.target.value)}
+        onClick={e=>{try { e.currentTarget.showPicker?.(); } catch { /* Native input retains its default picker. */ }}}
+        className="absolute inset-0 h-full w-full opacity-0"/>
+    </span>
+  </label>;
+}
 
 // DIALOG 2: EDIT STATUS & CUSTODY ONLY (Metadata Locked Read-Only)
 export default function StatusUpdateModal({ book, people, config, onAddReader, onClose, onSuccess }) {
@@ -26,6 +43,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
 
   const [currentStatus, setCurrentStatus] = useState(computeCustody());
   const [personStatus, setPersonStatus] = useState(book.personStatus || (isLentInitially ? 'Holding' : 'Returned'));
+  const [journeyNote, setJourneyNote] = useState('');
   const [eventDate, setEventDate] = useState(getLocalDateKey);
   const [promiseReturnDate, setPromiseReturnDate] = useState(book.promiseReturnDate || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -69,7 +87,8 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
 
     setIsSubmitting(true);
     const payload = {
-      ...book,
+      id: book.id,
+      journeyNote: journeyNote.trim(),
       readingStatus,
       currentStatus,
       lender,
@@ -200,13 +219,14 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
           </div>
 
           {/* PERSON STATUS: Allows marking a holding book as RETURNED */}
+          <div className="grid grid-cols-2 gap-4">
           {(isToPerson || person || book.person) && (
-            <div className="p-1.5 bg-sand/20 rounded border border-sand/40 flex items-center justify-between">
+            <div className="min-w-0">
               <label className="text-[10px] font-bold uppercase text-forest">{t('legacy.Person Status:')}</label>
               <select
                 value={personStatus}
                 onChange={e => handlePersonStatusChange(e.target.value)}
-                className="bg-white border border-sand/60 rounded px-2 py-0.5 text-xs font-black text-forest"
+                className="w-full min-h-12 rounded-xl border border-sand/60 bg-white px-2 text-sm text-forest"
               >
                 <option value="Holding">{t('legacy.Holding')}</option>
                 <option value="Returned">{t('legacy.Returned (Return to Shelf)')}</option>
@@ -218,18 +238,16 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
 
           {/* DATES */}
           {isToPerson && (
-            <div className="grid grid-cols-2 gap-4 p-1.5 bg-ochre/10 rounded border border-ochre/30">
-              <div>
-                <label className="text-[8px] font-bold text-stone-600">{t('legacy.Event / Lent Date')}</label>
-                <input type="date" value={eventDate} onChange={e => setEventDate(e.target.value)} className="w-full min-h-12 bg-white border border-sand/60 rounded-xl px-2 text-sm" />
-              </div>
-              <div>
-                <label className="text-[8px] font-bold text-stone-600">{t('legacy.Promise Return')}</label>
-                <input type="date" value={promiseReturnDate} onChange={e => setPromiseReturnDate(e.target.value)} className="w-full min-h-12 bg-white border border-sand/60 rounded-xl px-2 text-sm" />
-              </div>
-            </div>
+            <>
+              <JourneyDate label={t('legacy.Event / Lent Date')} value={eventDate} onChange={setEventDate}/>
+              <JourneyDate label={t('legacy.Promise Return')} value={promiseReturnDate} onChange={setPromiseReturnDate}/>
+            </>
           )}
 
+            <label className={isToPerson ? 'min-w-0' : 'col-span-2'}><span className="text-[10px] font-bold uppercase text-stone-500">{t('legacy.Notes')}</span>
+              <input value={journeyNote} onChange={event => setJourneyNote(event.target.value)} className="w-full min-h-12 rounded-xl border border-sand/60 bg-white px-2 text-sm" />
+            </label>
+          </div>
           <div className="pt-4 flex items-center gap-3">
             <button type="button" onClick={onClose} className="flex-1 min-h-12 bg-rose-50 text-rose-700 font-bold rounded-xl text-sm active:scale-95"><i className="fa-solid fa-xmark mr-2" aria-hidden="true" />{t('legacy.Cancel')}</button>
             <button type="submit" disabled={isSubmitting} className="flex-1 min-h-12 bg-forest text-white font-bold rounded-xl text-sm active:scale-95 shadow">

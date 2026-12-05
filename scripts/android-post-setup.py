@@ -76,13 +76,13 @@ os.makedirs(xml_dir, exist_ok=True)
 shortcuts_xml = '''<?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="new_book" android:enabled="true" android:icon="@drawable/ic_shortcut_add_book" android:shortcutShortLabel="@string/shortcut_add_book" android:shortcutLongLabel="@string/shortcut_add_book_long">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://new-book" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.ShortcutActivity" android:data="bwise://new-book" />
     </shortcut>
     <shortcut android:shortcutId="wishlist_book" android:enabled="true" android:icon="@drawable/ic_shortcut_add_wishlist" android:shortcutShortLabel="@string/shortcut_add_wishlist" android:shortcutLongLabel="@string/shortcut_add_wishlist_long">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://wishlist-book" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.ShortcutActivity" android:data="bwise://wishlist-book" />
     </shortcut>
     <shortcut android:shortcutId="scan_isbn" android:enabled="true" android:icon="@drawable/ic_shortcut_scan_isbn" android:shortcutShortLabel="@string/shortcut_scan_isbn">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://scan-isbn" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.ShortcutActivity" android:data="bwise://scan-isbn" />
     </shortcut>
 </shortcuts>
 '''
@@ -111,6 +111,12 @@ for key, value in shortcut_strings.items():
         strings_xml = strings_xml.replace('</resources>', f'    <string name="{key}">{value}</string>\n</resources>')
 with open(strings_path, 'w', encoding='utf-8') as strings_file:
     strings_file.write(strings_xml)
+
+if 'android:name=".ShortcutActivity"' not in s:
+    s = s.replace('</application>', '''    <activity android:name=".ShortcutActivity"
+            android:exported="true" android:noHistory="true" android:excludeFromRecents="true"
+            android:taskAffinity="" android:theme="@android:style/Theme.NoDisplay" />
+    </application>''', 1)
 
 if 'android:name=".PortraitShelfCapture"' not in s:
     s = s.replace('</application>', '''    <activity

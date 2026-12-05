@@ -1,3 +1,4 @@
+import EditionTags from '../EditionTags';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import EditionDetails from './EditionDetails';
 import { displayValue } from '../../i18n';
@@ -15,22 +16,18 @@ import { lookupEdition } from '../../bookMetadata';
 import { isbn13 } from '../../isbn';
 
 // DIALOG 1: EDIT BOOK DETAILS (With Location Dropdown, Default Current_Status='My Collection')
-export default function BookDetailsModal({ authors = [], people = [], isNew, initial, config, skipInitialLookup, onAddReader, onClose, onSuccess }) {
+export default function BookDetailsModal({ authors = [], people = [], isNew, initial, config, initialEdition, skipInitialLookup, onAddReader, onClose, onSuccess }) {
   const { t, language: uiLanguage } = useTranslation();
   const [isbn, setIsbn] = useState(initial.isbn || '');
   const [rating, setRating] = useState(initial.rating || '');
   const [tags, setTags] = useState(initial.tags || []);
   const [tagDraft, setTagDraft] = useState('');
-  const edited = useRef(new Set());
+  const edited = useRef(new Set(initial.metadataLockedFields || []));
   const edit = (field, setter) => event => {
     edited.current.add(field);
     setter(event.target.value);
   };
-  const addTags = text => {
-    setTags(value => mergeEditionTags(value, text.split(',')));
-    setTagDraft('');
-  };
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState(initialEdition ? 'found' : '');
   const lookupId = useRef(0);
   useEffect(() => () => { lookupId.current++; }, []);
   const [cover, setCover] = useState({ data: initial.coverData || '', source: initial.coverSource || '', name: initial.coverName || '' });
@@ -117,7 +114,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
         if (result.category && !edited.current.has('category')) setCategory(value => value || canonicalCategory(result.category));
         if (result.amount != null && !edited.current.has('amount')) setAmount(value => value === '' ? String(result.amount) : value);
         if (result.pageCount && !edited.current.has('pageCount')) setPageCount(value => value || result.pageCount);
-        if (result.tags?.length) setTags(value => mergeEditionTags(value, result.tags));
+        if (!edited.current.has('tags') && result.tags?.length) setTags(value => mergeEditionTags(value, result.tags));
         if (result.coverData) setCover(value => value.data ? value : { data: result.coverData, source: 'isbn', name: '' });
         if (!edited.current.has('title')) setTitle(value => value.trim() ? value : result.title);
         if (!edited.current.has('author')) setAuthor(value => value.trim() ? value : result.author);
@@ -128,7 +125,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
     }
   }
   const [showEditionDetails, setShowEditionDetails] = useState(false);
-  const [retrievedEdition, setRetrievedEdition] = useState(null);
+  const [retrievedEdition, setRetrievedEdition] = useState(initialEdition || null);
   const [title, setTitle] = useState(initial.title || '');
   const [author, setAuthor] = useState(initial.author || '');
   const [category, setCategory] = useState(initial.category || '');
@@ -167,7 +164,8 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
       title: title.trim() || isbn13(isbn),
       metadataStatus: !title.trim() || (initial.metadataStatus === 'pending' && title.trim() === isbn13(isbn))
         ? 'pending' : undefined,
-      author: author.trim() || 'Unknown',
+      metadataLockedFields: [...new Set([...(initial.metadataLockedFields || []), ...edited.current])],
+      author: author.trim(),
       category,
       language,
       amount: amount === '' ? null : Number(amount),
@@ -236,7 +234,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
               <div className="flex w-24 shrink-0 flex-col items-start gap-2">
                 <span className="edition-field">{uiLanguage === 'mr' ? 'मुखपृष्ठ' : uiLanguage === 'hi' ? 'मुखपृष्ठ' : 'Cover'}</span>
                 {cover.data ? <button type="button" onClick={() => setPreview(true)} aria-label={t('meta.previewCover')} className="shrink-0">
-                  <img alt="" className="h-24 w-16 rounded-lg object-contain" src={cover.data} />
+                  <img alt="" className="h-24 w-16 rounded-lg object-contain object-top" src={cover.data} />
                 </button> : <div className="grid h-24 w-16 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700" aria-hidden="true"><i className="fa-solid fa-book" /></div>}
                 <div className="min-w-0 space-y-2">
                   {!fetchedCover && cover.data && !changeCover && <button type="button" className="text-xs font-bold text-teal-800" onClick={()=>setChangeCover(true)}>{uiLanguage==='mr'?'मुखपृष्ठ बदला':uiLanguage==='hi'?'कवर बदलें':'Change Cover'}</button>}
@@ -286,7 +284,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                   </select>
                 </label>
                 <label className="edition-field">{t('legacy.Language')}
-                  <select value={language} onChange={edit('language', setLanguage)}>
+                  <select aria-label={t('legacy.Language')} value={language} onChange={edit('language', setLanguage)}>
                     <option value="">—</option>
                     {language && !editionLanguages.includes(language) && <option value={language}>{displayValue(language)}</option>}
                     {editionLanguages.map(value => <option key={value} value={value}>{displayValue(value)}</option>)}
@@ -300,22 +298,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                   <option value="">—</option>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} ★</option>)}
                 </select></label>
               </div>
-              <div>
-                <label htmlFor="book-tag-entry" className="edition-field">{t('meta.tags')}</label>
-                <div className="edition-tags">
-                  {tags.map(tag => <button key={tag} type="button" className="rounded-full bg-teal-100 px-2 py-[3px] text-[11px] text-teal-900" aria-label={t('meta.removeTag', { tag })}
-                    onClick={() => setTags(value => value.filter(item => item !== tag))}>{tag} <i aria-hidden="true" className="fa-solid fa-xmark" /></button>)}
-                  <input id="book-tag-entry" value={tagDraft} placeholder={tags.length ? '' : t('meta.tagPlaceholder')} onBlur={() => { if (tagDraft.trim()) addTags(tagDraft); }}
-                    onChange={e => {
-                      const parts = e.target.value.split(',');
-                      const draft = parts.pop();
-                      if (parts.length) setTags(value => mergeEditionTags(value, parts));
-                      setTagDraft(draft);
-                    }} onKeyDown={e => {
-                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && tagDraft.trim()) { e.preventDefault(); addTags(tagDraft); }
-                    }} />
-                </div>
-              </div>
+              <EditionTags tags={tags} setTags={update => { edited.current.add('tags'); setTags(update); }} tagDraft={tagDraft} setTagDraft={setTagDraft}/>
             </section>
 
             <section className="edition-card">

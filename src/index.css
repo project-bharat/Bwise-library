@@ -144,7 +144,7 @@ button.journey-status { border-color: #56b8a6; }
 .brand-hero {
   background: linear-gradient(135deg, #122926, #183531 55%, #1e4943);
 }
-.brand-hero::before {
+.brand-hero::before, .drawer-profile::before {
   content: '';
   position: absolute;
   inset: -12% -6% auto auto;
@@ -169,7 +169,46 @@ button.journey-status { border-color: #56b8a6; }
 }
 .quick-card i { display: grid; place-items: center; height: 40px; background: #ffffff24; border-radius: 12px; }
 .quick-premium i { color: #f3d27a; }
-.drawer-links button.w-full { min-height: 44px; gap: 16px; }
-.drawer-links button.w-full > i:first-child { width: 22px; text-align: center; font-size: 18px; }
-.drawer-links button.w-full > span { margin-left: 0; }
-.drawer-links p { margin-top: 16px; }
+
+.drawer-body { flex: 1 1 auto; min-height: 0; }
+.drawer-menu > * + * { margin-top: 8px; }
+@media (max-height: 800px) {
+  .drawer-menu { padding: 8px 14px; }
+  .drawer-menu > * + * { margin-top: 3px; }
+  .drawer-menu button.w-full { min-height: 0; padding-block: 6px; }
+}
+@media (max-height: 670px) {
+  .drawer-profile { padding-block: calc(var(--safe-top) + 6px) 6px; }
+  .drawer-menu > div:first-child { padding-block: 3px; }
+  .drawer-menu { padding-block: 4px; }
+  .drawer-menu button.w-full { padding-block: 3px; }
+  .drawer-menu > * + * { margin-top: 1px; }
+}
+.language-choice {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(72px, 15dvh, 116px);
+}
+.language-choice::before {
+  content: '';
+  position: absolute;
+  inset: 4px 16% 0 32%;
+  background: var(--monument) center bottom / contain no-repeat;
+  opacity: .48;
+  z-index: -1;
+}
+
+.edition-tags { min-height: 36px; padding: 3px 7px; }
+.edition-tags input { min-height: 28px; width: auto; margin: 0; border: 0; padding: 2px; font-size: 13px; }
+@media (max-height: 620px) {
+  .drawer-menu { display: grid; grid-template-columns: 1fr 1fr; column-gap: 4px; }
+  .drawer-menu > div, .drawer-menu > button:has(.fa-crown) { grid-column: span 2; }
+  .drawer-menu > div:has(.fa-location-dot), .drawer-menu > div:has(.fa-file-arrow-down) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .drawer-menu > div > p, .drawer-menu > div > button:has(.fa-tags), .drawer-menu > div > button:has(.fa-cloud-arrow-up):first-of-type {
+    grid-column: span 2;
+  }
+}
