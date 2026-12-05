@@ -67,6 +67,10 @@ export async function registerDueNotificationActions() {
 
   await LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
     const extra = event?.notification?.extra || {};
+    if (extra.destination === 'currently-reading') {
+      sessionStorage.setItem('bwise-open-reading', '1');
+      window.dispatchEvent(new Event('bwise-open-reading'));
+    }
     if (event?.actionId === 'whatsapp' && extra.message) {
       window.location.href = makeWhatsAppUrl(extra.phone, extra.message);
     }
@@ -144,4 +148,27 @@ export async function scheduleDueDateNotifications(payload) {
       }
     }
   }
+}
+
+const MORNING_ID = 1499999999;
+export async function scheduleMorningReminder(enabled) {
+  if (!Capacitor.isNativePlatform()) return;
+  const pending = (await LocalNotifications.getPending()).notifications.find(n => n.id === MORNING_ID);
+  const permission = await LocalNotifications.checkPermissions();
+  if (!enabled || permission.display !== 'granted') {
+    if (pending) await LocalNotifications.cancel({ notifications: [{ id: MORNING_ID }] });
+    return;
+  }
+  // Android calendar triggers use the device timezone. 03:30 UTC is 09:00 in India.
+  const morning = new Date();
+  morning.setUTCHours(3, 30, 0, 0);
+  if (morning <= new Date()) morning.setUTCDate(morning.getUTCDate() + 1);
+  const on = { hour: morning.getHours(), minute: morning.getMinutes(), second: 0 };
+  const title = t('setup.morningTitle');
+  const body = t('setup.morningBody');
+  if (pending?.title === title && pending.body === body && pending.schedule?.on?.hour === on.hour && pending.schedule?.on?.minute === on.minute) return;
+  await LocalNotifications.schedule({ notifications: [{
+    id: MORNING_ID, title, body, schedule: { on }, smallIcon: 'ic_stat_bwise', iconColor: '#183531',
+    extra: { destination: 'currently-reading' }
+  }] });
 }

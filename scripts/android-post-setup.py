@@ -15,7 +15,7 @@ name = sys.argv[2] if len(sys.argv) > 2 else '1.0'
 manifest = os.path.join(ROOT, 'src', 'main', 'AndroidManifest.xml')
 s = open(manifest, encoding='utf-8').read()
 # Declare runtime permissions for device contact selection and Android 13 notifications.
-for permission in ('android.permission.READ_CONTACTS', 'android.permission.POST_NOTIFICATIONS'):
+for permission in ('android.permission.READ_CONTACTS', 'android.permission.POST_NOTIFICATIONS', 'android.permission.SCHEDULE_EXACT_ALARM'):
     declaration = f'<uses-permission android:name="{permission}" />'
     if declaration not in s:
         s = s.replace('<application', f'    {declaration}\n    <application', 1)
@@ -52,7 +52,9 @@ if activity_match and 'android:name=".MainActivity"' in activity_match.group(0):
         for alias, icon, enabled in (
             ('FreeLauncher', 'ic_launcher', 'true'),
             ('PremiumLauncher', 'ic_launcher_premium', 'false'),
+            ('LibraryLauncher', 'ic_launcher', 'false'),
         ):
+            shortcut_meta = '<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />' if alias == 'FreeLauncher' else ''
             activity += f'''
         <activity-alias
             android:name=".{alias}"
@@ -62,7 +64,7 @@ if activity_match and 'android:name=".MainActivity"' in activity_match.group(0):
             android:enabled="{enabled}"
             android:exported="true">
             {launcher_intent}
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+            {shortcut_meta}
         </activity-alias>'''
     s = s[:activity_match.start()] + activity + s[activity_match.end():]
     print('manifest: launcher shortcuts and bwise deep links configured')
@@ -73,11 +75,14 @@ xml_dir = os.path.join(ROOT, 'src', 'main', 'res', 'xml')
 os.makedirs(xml_dir, exist_ok=True)
 shortcuts_xml = '''<?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut android:shortcutId="new_book" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_add_book" android:shortcutLongLabel="@string/shortcut_add_book_long">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://new-book" />
+    <shortcut android:shortcutId="new_book" android:enabled="true" android:icon="@drawable/ic_shortcut_add_book" android:shortcutShortLabel="@string/shortcut_add_book" android:shortcutLongLabel="@string/shortcut_add_book_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.ShortcutActivity" android:data="bwise://new-book" />
     </shortcut>
-    <shortcut android:shortcutId="wishlist_book" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_add_wishlist" android:shortcutLongLabel="@string/shortcut_add_wishlist_long">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://wishlist-book" />
+    <shortcut android:shortcutId="wishlist_book" android:enabled="true" android:icon="@drawable/ic_shortcut_add_wishlist" android:shortcutShortLabel="@string/shortcut_add_wishlist" android:shortcutLongLabel="@string/shortcut_add_wishlist_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.ShortcutActivity" android:data="bwise://wishlist-book" />
+    </shortcut>
+    <shortcut android:shortcutId="scan_isbn" android:enabled="true" android:icon="@drawable/ic_shortcut_scan_isbn" android:shortcutShortLabel="@string/shortcut_scan_isbn">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.ShortcutActivity" android:data="bwise://scan-isbn" />
     </shortcut>
 </shortcuts>
 '''
@@ -93,6 +98,7 @@ else:
     strings_xml = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
 shortcut_strings = {
     'default_web_client_id': escape(os.getenv('GOOGLE_WEB_CLIENT_ID', '')),
+    'shortcut_scan_isbn': 'Scan ISBN',
     'shortcut_add_book': 'Add book',
     'shortcut_add_book_long': 'Add a book to your library',
     'shortcut_add_wishlist': 'Add wishlist',
@@ -105,6 +111,12 @@ for key, value in shortcut_strings.items():
         strings_xml = strings_xml.replace('</resources>', f'    <string name="{key}">{value}</string>\n</resources>')
 with open(strings_path, 'w', encoding='utf-8') as strings_file:
     strings_file.write(strings_xml)
+
+if 'android:name=".ShortcutActivity"' not in s:
+    s = s.replace('</application>', '''    <activity android:name=".ShortcutActivity"
+            android:exported="true" android:noHistory="true" android:excludeFromRecents="true"
+            android:taskAffinity="" android:theme="@android:style/Theme.NoDisplay" />
+    </application>''', 1)
 
 if 'android:name=".PortraitShelfCapture"' not in s:
     s = s.replace('</application>', '''    <activity
@@ -121,6 +133,11 @@ premium_res = os.path.join(
     'Bwise_Brand_Assets', 'premium', 'icon', 'android', 'res'
 )
 android_res = os.path.join(ROOT, 'src', 'main', 'res')
+shutil.copytree(os.path.join(os.path.dirname(__file__), '..', 'native', 'res'), android_res, dirs_exist_ok=True)
+if 'com.google.firebase.messaging.default_notification_icon' not in s:
+    s = s.replace('</application>', '''    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_bwise" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/bwise_notification" />
+    </application>''', 1)
 shutil.copytree(premium_res, android_res, dirs_exist_ok=True, ignore=shutil.ignore_patterns('drawable'))
 os.makedirs(os.path.join(android_res, 'drawable'), exist_ok=True)
 shutil.copyfile(
@@ -160,6 +177,8 @@ if contacts_registration not in main_source:
         '        registerPlugin(ShelfScanner.class);\n        ' + contacts_registration,
         1,
     )
+if 'registerPlugin(LibraryRoutes.class)' not in main_source:
+    main_source = main_source.replace('registerPlugin(ShelfScanner.class);', 'registerPlugin(ShelfScanner.class);\n        registerPlugin(LibraryRoutes.class);', 1)
 if 'EdgeLayout.install(this)' not in main_source:
     main_source = main_source.replace(
         '        super.onCreate(state);',
@@ -186,6 +205,23 @@ for dependency in dependencies:
 with open(gradle, 'w', encoding='utf-8') as gradle_file:
     gradle_file.write(gradle_source)
 
+
+# Use the same branded first frame for Android's starting window and the WebView.
+styles_path = os.path.join(android_res, 'values', 'styles.xml')
+with open(styles_path, encoding='utf-8') as file:
+    styles = file.read()
+styles = re.sub(r'(<style name="AppTheme.NoActionBarLaunch"[^>]*>).*?</style>', r'''\1
+        <item name="windowSplashScreenBackground">#183531</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/bwise_launch_mark</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>''', styles, flags=re.S)
+styles = styles.replace('<item name="android:background">@null</item>', '<item name="android:windowBackground">#183531</item>')
+with open(styles_path, 'w', encoding='utf-8') as file:
+    file.write(styles)
+launch_dir = os.path.join(android_res, 'drawable-nodpi')
+os.makedirs(launch_dir, exist_ok=True)
+shutil.copy2(os.path.join(os.path.dirname(__file__), '..', 'public', 'launch-mark.png'),
+             os.path.join(launch_dir, 'bwise_launch_mark.png'))
 
 # Build a transparent, safely-scaled monogram for the native Android splash.
 # The native splash background is supplied by capacitor.config.json; the HTML splash
@@ -225,3 +261,9 @@ else:
         else:
             print('native splash: foreground has no visible artwork; retaining default')
 
+
+# Reuse the official white horizontal wordmark in the native ISBN scanner.
+scanner_logo = os.path.join(os.path.dirname(__file__), '..', 'public', 'horizontal-logo.png')
+scanner_drawable = os.path.join(res, 'drawable-nodpi')
+os.makedirs(scanner_drawable, exist_ok=True)
+shutil.copy2(scanner_logo, os.path.join(scanner_drawable, 'scanner_brand.png'))

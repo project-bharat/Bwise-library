@@ -32,16 +32,59 @@ public class ShelfScanner extends Plugin {
         checkPermissions(call);
     }
 
+    @PluginMethod public void takeCoverPhoto(PluginCall call) {
+        android.content.Intent intent = new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+        try { startActivityForResult(call, intent, "coverFinished"); }
+        catch (Exception e) { call.reject("cameraUnavailable"); }
+    }
+    @ActivityCallback private void coverFinished(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject response = new JSObject();
+        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null && result.getData().getExtras() != null) {
+            Object photo = result.getData().getExtras().get("data");
+            if (photo instanceof android.graphics.Bitmap) {
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                ((android.graphics.Bitmap) photo).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, bytes);
+                response.put("data", "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP));
+            } else { call.reject("cameraUnavailable"); return; }
+        }
+        call.resolve(response);
+    }
     @PluginMethod public void scan(PluginCall call) {
+        if ("gallery".equals(call.getString("source"))) {
+            android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+            pick.setType("image/*");
+            pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+            try { startActivityForResult(call, pick, "galleryFinished"); }
+            catch (Exception e) { call.reject("galleryUnavailable"); }
+            return;
+        }
         ScanOptions options = new ScanOptions();
         options.setCaptureActivity(PortraitShelfCapture.class);
         options.setOrientationLocked(false);
         options.setDesiredBarcodeFormats("EAN_13", "CODE_128", "CODE_39");
         options.addExtra("BWISE_TORCH_LABEL", call.getString("torchLabel", "Flashlight"));
+        options.addExtra("BWISE_LANGUAGE", call.getString("language", "en"));
         options.setBeepEnabled(false);
         options.setBarcodeImageEnabled(false);
-        options.setPrompt(call.getString("prompt", "Scan ISBN"));
+        options.setPrompt("");
         startActivityForResult(call, options.createScanIntent(getContext()), "finished");
+    }
+
+    @ActivityCallback private void galleryFinished(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            call.resolve();
+            return;
+        }
+        android.net.Uri uri = result.getData().getData();
+        new Thread(() -> {
+            String isbn = PortraitShelfCapture.decodeImage(getContext(), uri);
+            if (isbn == null) { call.reject("invalidIsbn"); return; }
+            JSObject response = new JSObject();
+            response.put("isbn", isbn);
+            call.resolve(response);
+        }).start();
     }
 
     @ActivityCallback private void finished(PluginCall call, ActivityResult result) {

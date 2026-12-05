@@ -76,7 +76,7 @@ export default function ReadingYear({ books, completions, readingGoal, monthlyRe
       <span className="text-xs font-bold text-stone-600">{t('year.years')}</span>
       {[currentYear, currentYear - 1, currentYear - 2, currentYear - 3].map(value =>
         <button key={value} type="button" aria-pressed={value === year} onClick={() => { setYear(value); setEditing(''); setSelectedMonth(null); }}
-          className={`rounded-full px-4 py-2 text-sm font-bold ${value === year ? 'bg-forest text-white' : 'bg-white text-forest'}`}>{number(value)}</button>)}
+          className={`rounded-full px-4 py-2 text-sm font-bold ${value === year ? 'bg-[#122926] text-white shadow ring-2 ring-teal-200' : 'bg-[#3A534F] text-white'}`}>{number(value)}</button>)}
     </div>
     <div className="flex items-center gap-5 rounded-2xl bg-gradient-to-br from-[#073837] via-[#08645c] to-[#073837] p-5 text-white shadow-lg">
       <div role="img" aria-label={goal ? percentage + '%' : number(total)} className="grid h-28 w-28 shrink-0 place-items-center rounded-full p-2 shadow-lg"
@@ -86,7 +86,7 @@ export default function ReadingYear({ books, completions, readingGoal, monthlyRe
       <div className="min-w-0 flex-1 space-y-2">
         <p className="font-bold">{t(total === 1 ? 'year.oneRead' : 'year.booksRead', { count: number(total) })}{goal > 0 && <> • {t('year.moreToGo', { count: number(remaining) })}</>}</p>
         {goal > 0 && <div className="flex flex-wrap gap-2 text-xs font-bold">
-          <span className={`rounded-full px-2 py-1 ${pace === 'behind' ? 'bg-amber-200 text-amber-950' : 'bg-teal-200 text-teal-950'}`}>{t('year.' + pace)}</span>
+          <span className="inline-flex items-center gap-2 rounded-[10px] bg-[#F3D27A] px-2.5 py-1.5 text-[#183531]"><i aria-hidden="true" className="fa-solid fa-stopwatch"/>{t('year.' + pace)}</span>
         </div>}
       </div>
     </div>
@@ -100,7 +100,7 @@ export default function ReadingYear({ books, completions, readingGoal, monthlyRe
           return <button type="button" key={index} disabled={!count} aria-expanded={selectedMonth === index}
             aria-controls="reading-month-books" aria-label={fullMonth.format(date) + ': ' + number(count)}
             onClick={() => setSelectedMonth(value => value === index ? null : index)}
-            className={`rounded-lg border p-2 text-center text-forest ${selectedMonth === index ? 'border-teal-700 bg-teal-50' : 'border-slate-200 bg-slate-50'}`}>
+            className={`rounded-lg border p-2 text-center text-forest ${selectedMonth === index ? 'border-teal-700 bg-teal-100 ring-1 ring-teal-600' : count ? 'border-teal-300 bg-teal-50' : 'border-slate-200 bg-slate-50'}`}>
             <span className="block text-xs font-bold">{language === 'en' && index === 8 ? 'Sep' : label}</span>
             <b className={`mt-1 block rounded-md px-1 py-0.5 ${count ? 'bg-gradient-to-r from-teal-100 to-emerald-50' : 'bg-white text-slate-500'}`}>{number(count)}</b>
           </button>;
@@ -120,10 +120,10 @@ export default function ReadingYear({ books, completions, readingGoal, monthlyRe
       </div>
     </section>
     <div className="grid gap-2 sm:grid-cols-2">
-      {[[authors, 'meta.author', 'author', 'user'], [genres, 'year.genre', 'category', 'bookmark']].map(([counts, label, type, icon]) => counts.size > 0 && <div key={type} className="rounded-xl bg-white p-3">
-        <h2 className="flex items-center gap-2 font-black text-forest"><i aria-hidden="true" className={`fa-solid fa-${icon}`} />{t(label)}</h2>
-        {leaders(counts).map(name => <button key={name} className="mr-3 py-1 text-left font-bold text-forest underline" onClick={() => onOpenBooks(type, name)}>
-          {type === 'category' ? categoryLabel(name) : name}
+      {[[authors, 'meta.author', 'author', 'user'], [genres, 'year.genre', 'category', 'bookmark']].map(([counts, label, type, icon]) => counts.size > 0 && <div key={type} className="rounded-xl bg-white p-4">
+        <h2 className="mb-4 flex items-center gap-2 font-black text-forest"><i aria-hidden="true" className={`fa-solid fa-${icon}`} />{t(label)}</h2>
+        {leaders(counts).map(name => <button key={name} className="mb-2 mr-2 inline-flex items-center rounded-full border border-teal-200 bg-teal-50 px-3.5 py-[5px] text-left text-[13px] leading-[1.2] font-bold text-forest hover:bg-teal-100" onClick={() => onOpenBooks(type, name)}>
+          {type === 'category' ? categoryLabel(name, language) : name}
         </button>)}
       </div>)}
     </div>
