@@ -2,6 +2,7 @@ import { displayValue } from '../i18n';
 import { categoryLabel } from '../genres';
 import EditionCover from './EditionCover';
 import React, { useEffect, useState } from 'react';
+import JourneyCoverPicker from './JourneyCoverPicker';
 import CoverPreview from './CoverPreview';
 import { lookupEdition } from '../bookMetadata';
 import { isbn13 } from '../isbn';
@@ -13,6 +14,7 @@ import { displayStatus, formatDisplayDate, getStatusBadgeStyle } from '../utils'
 // STREAMLINED BOOK PROFILE & "BOOK JOURNEY" TIMELINE
 export default function BookJourneyPage({ book, onUpdated, onEditDetails, onEditStatus, onNavigateToPerson, onExportPdf, onCallDeveloper, onCopyTitle, onOpenTag }) {
   const { t } = useTranslation();
+  const [pickCover, setPickCover] = useState(false);
   const [preview, setPreview] = useState(false);
   useEffect(() => {
     if (book.coverData || !isbn13(book.isbn)) return;
@@ -74,6 +76,7 @@ export default function BookJourneyPage({ book, onUpdated, onEditDetails, onEdit
 
   return (
     <div id="book-journey-report" className="space-y-2.5 pb-4">
+      {pickCover && <JourneyCoverPicker book={book} onUpdated={onUpdated} onClose={()=>setPickCover(false)} />}
       {preview && book.coverData && <CoverPreview src={book.coverData} title={book.title} onClose={() => setPreview(false)} />}
       <div className="no-print py-0.5 px-1 flex items-center justify-end">
 
@@ -109,7 +112,7 @@ export default function BookJourneyPage({ book, onUpdated, onEditDetails, onEdit
         style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
       >
         <div className="flex items-start gap-3">
-          <button type="button" disabled={!book.coverData} onClick={() => setPreview(true)} aria-label={t('meta.previewCover')} className="grid h-20 w-14 shrink-0 place-items-center overflow-hidden rounded bg-white/10">
+          <button type="button" onClick={() => book.coverData ? setPreview(true) : setPickCover(true)} aria-label={t(book.coverData ? 'meta.previewCover' : 'meta.gallery')} className="grid h-20 w-14 shrink-0 place-items-center overflow-hidden rounded bg-white/10">
             <EditionCover isbn={book.isbn} coverData={book.coverData} />
           </button>
           <div className="min-w-0 flex-1">

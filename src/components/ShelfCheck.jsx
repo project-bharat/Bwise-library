@@ -60,12 +60,12 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
     } catch { if(id===searchId.current)setOnline(old=>({...old,status:'offline'})); }
     finally {if(id===searchId.current)setMoreBusy(false);}
   }
-  async function scan() {
+  async function scan(source = 'camera') {
     setScanning(true);
     try {
-      const result = await scanEdition(t('shelf.scan'), t('shelf.torch'), language);
+      const result = await scanEdition(t('shelf.scan'), t('shelf.torch'), language, source);
       if (result.isbn) check(result.isbn, true);
-    } catch { setError('camera'); }
+    } catch (error) { setError(error.message === 'invalidIsbn' ? 'invalid' : 'camera'); }
     finally { setScanning(false); }
   }
   const handledScan = useRef(0);
@@ -74,7 +74,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
     if (handledScan.current === scanRequest) return;
     handledScan.current = scanRequest;
     onScanRequestHandled();
-    if (canScan) scan();
+    if (canScan) scan(scanRequest === 'gallery' ? 'gallery' : 'camera');
   }, [scanRequest]);
   function add(book = {}) {
     const { title, author, category, language, amount, tags, pageCount, coverData, coverSource, coverName, isbn } = book;
@@ -87,9 +87,9 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
     <h1 className="text-xl font-black">{l('Scan Books','पुस्तके स्कॅन करा','किताबें स्कैन करें')}</h1>
     {details&&<EditionDetails edition={details} onClose={()=>setDetails(null)} onAdd={book=>{setDetails(null);add(book);}}/>}
     <form className="space-y-3" onSubmit={e=>{e.preventDefault();check(input);}}>
-      {canScan&&<button type="button" disabled={scanning} onClick={scan} className={button+' w-full bg-forest text-white'}><i className="fa-solid fa-barcode mr-2"/>{l('Scan ISBN','ISBN स्कॅन करा','ISBN स्कैन करें')}</button>}
+      {canScan&&<button type="button" disabled={scanning} onClick={()=>scan()} className="edition-scan"><i className="fa-solid fa-barcode mr-2"/>{l('Scan ISBN','ISBN स्कॅन करा','ISBN स्कैन करें')}</button>}
       <div className="grid gap-2"><input aria-label={l('ISBN, title or author','ISBN, शीर्षक किंवा लेखक','ISBN, शीर्षक या लेखक')} placeholder={l('ISBN, title or author','ISBN, शीर्षक किंवा लेखक','ISBN, शीर्षक या लेखक')} className="min-w-0 flex-1 rounded-xl border bg-white p-3" value={input} onChange={e=>{searchId.current++;setInput(e.target.value);setQuery('');setError('');setOnline({status:'',books:[]});setHasMore(false);setMoreBusy(false);setFilters({});}}/>
-      <button disabled={!input.trim()} className={button+' bg-forest text-white'}>{t('shelf.search')}</button></div>
+      <button disabled={!input.trim()} className={button+' justify-self-start bg-forest text-white'}><i className="fa-solid fa-magnifying-glass mr-2"/>{t('shelf.search')}</button></div>
     </form>
     {error&&<p role="alert" className="rounded-xl bg-rose-50 p-3">{t('shelf.'+error)}</p>}
     {query&&<section className="space-y-2"><h2 className="font-black">{l('In your library','तुमच्या ग्रंथालयात','आपकी लाइब्रेरी में')} ({local.length})</h2>

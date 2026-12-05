@@ -575,9 +575,9 @@ async function mutateLocalNow(method, args = []) {
 
     case 'saveEditionCover': {
       const book = payload.books.find(item => item.id === value.id);
-      if (!book || book.isbn !== value.isbn || book.coverData) return clone(payload);
+      if (!book || book.isbn !== value.isbn || (book.coverData && !value.manual)) return clone(payload);
       book.coverData = value.coverData;
-      book.coverSource = 'isbn';
+      book.coverSource = value.manual ? 'manual' : 'isbn';
       break;
     }
 

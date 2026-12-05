@@ -75,10 +75,10 @@ public class PortraitShelfCapture extends CaptureActivity {
             frame.animate().alpha(0.8f).setDuration(80).withEndAction(()->frame.animate().alpha(1f).setDuration(120).start()).start();
         });
         LinearLayout actions=new LinearLayout(this); actions.setGravity(Gravity.CENTER); actions.setPadding(0,dp(20),0,0); root.addView(actions);
-        addAction(actions,"▧",label("Upload ISBN","गॅलरीमधून अपलोड","गैलरी से अपलोड"),v-> {
+        addAction(actions,R.drawable.ic_scan_gallery,label("Upload ISBN","गॅलरीमधून अपलोड","गैलरी से अपलोड"),v-> {
             Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT); pick.setType("image/*"); pick.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(pick,42);
         });
-        TextView torch=addAction(actions,"ϟ",label("Torch","टॉर्च","टॉर्च"),v-> {
+        ImageButton torch=addAction(actions,R.drawable.ic_scan_torch,label("Torch","टॉर्च","टॉर्च"),v-> {
             if(torchOn) scanner.setTorchOff(); else scanner.setTorchOn();
         });
         torch.setEnabled(getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH));
@@ -90,12 +90,12 @@ public class PortraitShelfCapture extends CaptureActivity {
         ImageView brand=new ImageView(this); brand.setImageResource(R.drawable.scanner_brand); brand.setScaleType(ImageView.ScaleType.FIT_CENTER); brand.setContentDescription("B-wise Library"); root.addView(brand,new LinearLayout.LayoutParams(dp(160),dp(42)));
         return scanner;
     }
-    private TextView addAction(LinearLayout parent,String icon,String title,View.OnClickListener click){
+    private ImageButton addAction(LinearLayout parent,int icon,String title,View.OnClickListener click){
         LinearLayout group=new LinearLayout(this); group.setOrientation(LinearLayout.VERTICAL); group.setGravity(Gravity.CENTER); parent.addView(group,new LinearLayout.LayoutParams(dp(145),-2));
-        TextView button=text(icon,26); button.setBackground(shape(0x1fffffff,26)); button.setContentDescription(title); button.setOnClickListener(click); group.addView(button,new LinearLayout.LayoutParams(dp(52),dp(52)));
+        ImageButton button=new ImageButton(this); button.setImageResource(icon); button.setScaleType(ImageView.ScaleType.CENTER); button.setBackground(shape(0x1fffffff,26)); button.setContentDescription(title); button.setOnClickListener(click); group.addView(button,new LinearLayout.LayoutParams(dp(52),dp(52)));
         TextView caption=text(title,12); caption.setPadding(0,dp(8),0,0); group.addView(caption); return button;
     }
-    private boolean validIsbn(String raw){
+    private static boolean validIsbn(String raw){
         if(raw==null)return false;
         String v=raw.replaceAll("[\\s-]","").toUpperCase(java.util.Locale.ROOT);
         if(v.matches("97[89][0-9]{10}")){
@@ -106,18 +106,14 @@ public class PortraitShelfCapture extends CaptureActivity {
         }
         return false;
     }
-    @Override protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);
-        if(request!=42 || result!=Activity.RESULT_OK || data==null || data.getData()==null)return;
-        final android.net.Uri uri=data.getData();
-        new Thread(()->{
+    static String decodeImage(android.content.Context context, android.net.Uri uri) {
             String value=null;
             try {
                 BitmapFactory.Options opts=new BitmapFactory.Options(); opts.inJustDecodeBounds=true;
-                try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,opts);}
+                try(InputStream in=context.getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,opts);}
                 opts.inSampleSize=1; while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>2400)opts.inSampleSize*=2;
                 opts.inJustDecodeBounds=false;
-                Bitmap b; try(InputStream in=getContentResolver().openInputStream(uri)){b=BitmapFactory.decodeStream(in,null,opts);}
+                Bitmap b; try(InputStream in=context.getContentResolver().openInputStream(uri)){b=BitmapFactory.decodeStream(in,null,opts);}
                 if(b!=null){
                     try {
                         java.util.Map<DecodeHintType,Object> hints=new java.util.EnumMap<>(DecodeHintType.class);
@@ -139,7 +135,14 @@ public class PortraitShelfCapture extends CaptureActivity {
                     }finally{b.recycle();}
                 }
             }catch(Exception ignored){}
-            final String code=value;
+            return value;
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=42 || result!=Activity.RESULT_OK || data==null || data.getData()==null)return;
+        final android.net.Uri uri=data.getData();
+        new Thread(()->{
+            final String code=decodeImage(this,uri);
             runOnUiThread(()->{if(isFinishing()||isDestroyed())return;if(code!=null){Intent out=new Intent();out.putExtra("SCAN_RESULT",code);setResult(Activity.RESULT_OK,out);finish();}else Toast.makeText(this,label("No valid ISBN found","बारकोड सापडला नाही","बारकोड नहीं मिला"),Toast.LENGTH_SHORT).show();});
         }).start();
     }

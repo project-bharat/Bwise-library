@@ -147,7 +147,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
                 setEdition(old => ({tags:old.tags, ...(old.coverSource === 'manual' ? {coverData:old.coverData,coverSource:old.coverSource,coverName:old.coverName} : {})}));
                 setLookupStatus('');
               }} /></label>
-              <button type="button" disabled={!isbn13(isbn) || lookupStatus === 'loading'} className="edition-submit gap-2 px-3" onClick={() => findEdition(isbn)}><i className="fa-solid fa-magnifying-glass" />{t('meta.lookup')}</button>
+              <button type="button" disabled={!isbn13(isbn) || lookupStatus === 'loading'} className="edition-submit gap-2 px-3" onClick={() => findEdition(isbn)}><i className="fa-solid fa-magnifying-glass" />{t('shelf.search')}</button>
             </div>
             {lookupStatus && <p role="status" className={['found','loading'].includes(lookupStatus) ? 'edition-found flex items-center gap-2' : 'text-sm text-slate-700'}>{lookupStatus === 'found' && <i className="fa-regular fa-circle-check" />}{lookupStatus === 'loading' && <i aria-hidden="true" className="fa-solid fa-spinner fa-spin" />}{lookupStatus === 'loading' ? t('meta.loadingBook') : t((['camera', 'invalid'].includes(lookupStatus) ? 'shelf.' : 'meta.') + lookupStatus)}{lookupStatus === 'found' && <button type="button" className="ml-auto shrink-0 rounded-lg border border-teal-300 px-2 py-1 text-xs font-bold" onClick={()=>setShowEditionDetails(true)}>{uiLanguage === 'mr' ? 'तपशील पहा' : uiLanguage === 'hi' ? 'विवरण देखें' : 'See details'}</button>}</p>}
             <div className="flex items-start gap-3"><div className="min-w-0 flex-1 space-y-2">

@@ -23,6 +23,8 @@ function JourneyDate({label, value, onChange}) {
 }
 
 // DIALOG 2: EDIT STATUS & CUSTODY ONLY (Metadata Locked Read-Only)
+import EditionCover from "../EditionCover";
+
 export default function StatusUpdateModal({ book, people, config, onAddReader, onClose, onSuccess }) {
   const { t } = useTranslation();
   const borrowed = /^borrowed from (friend|library)$/i.test(book.initialStatus || '');
@@ -121,16 +123,17 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center pt-[var(--safe-top)]">
       <div className="permissions-sheet bg-white w-full max-w-lg rounded-t-3xl px-5 pt-5 pb-[calc(1.25rem+var(--safe-bottom))] shadow-2xl max-h-[94dvh] overflow-y-auto">
-        <div className="flex justify-between items-start gap-3 mb-4">
-          <div className="min-w-0"><h2 className="text-lg font-black text-forest">{t('legacy.Update Status & Journey')}</h2><p className="mt-1 text-xs text-stone-500">{book.title} • {book.author}</p></div>
+        <div className="-mx-5 -mt-5 flex items-center justify-between gap-3 bg-teal-100 px-5 py-4 mb-4">
+          <div className="min-w-0"><h2 className="text-lg font-black text-forest">{t('legacy.Update Status & Journey')}</h2></div>
           <button onClick={onClose} className="text-stone-400 hover:text-stone-700 p-1" title={`${t('legacy.Close')} (Esc)`}><i className="fa-solid fa-xmark text-sm"></i></button>
         </div>
 
         {/* Read-Only Book Identity Card (Title, Author, In-Date, Price Not Editable Here) */}
-        <div className="bg-forest text-white p-4 rounded-xl mb-4">
+        <div className="bg-forest text-white p-4 rounded-xl mb-4 flex min-h-24 items-center gap-3"><div className="min-w-0 flex-1">
           <p className="text-[10px] text-sand/80 font-bold uppercase tracking-wider">{categoryLabel(book.category)} • {displayValue(book.language)}</p>
           <h3 className="font-extrabold text-xs text-white truncate leading-tight mt-0.5">{book.title}</h3>
-          <p className="text-[9.5px] text-sand/90 mt-0.5">{t('legacy.By')} {book.author || t('legacy.Unknown')} • ₹{book.amount || 0} • {formatDisplayDate(book.bookInDate)}</p>
+          <p className="text-[9.5px] text-sand/90 mt-0.5">{t('legacy.By')} {book.author || t('legacy.Unknown')} • ₹{book.amount || 0} • {formatDisplayDate(book.bookInDate)}</p></div>
+          <div className="grid h-20 w-14 shrink-0 place-items-center rounded bg-white/10"><EditionCover isbn={book.isbn} coverData={book.coverData} /></div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-sm">
@@ -198,7 +201,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
               </select>
             </div>
             <div>
-              <div className="flex items-center justify-between gap-1"><label className="text-[10px] font-bold uppercase text-stone-500">{t('legacy.Borrower Person')}</label><button type="button" onClick={onAddReader} className="text-[10px] font-bold text-forest bg-sand/40 rounded px-1.5 py-0.5 whitespace-nowrap"><i className="fa-solid fa-plus mr-1"></i>{t('legacy.Add Reader')}</button></div>
+              <div className="flex items-center justify-between gap-1 pb-2"><label className="text-[10px] font-bold uppercase text-stone-500">{t('legacy.Borrower Person')}</label><button type="button" onClick={onAddReader} className="text-[10px] font-bold text-forest bg-sand/40 rounded px-1.5 py-0.5 whitespace-nowrap"><i className="fa-solid fa-plus mr-1"></i>{t('legacy.Add Reader')}</button></div>
               <select
                 value={person}
                 disabled={currentStatus === 'RETURNED'}

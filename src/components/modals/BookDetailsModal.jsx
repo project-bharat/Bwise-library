@@ -220,7 +220,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                   <input readOnly={lockedIsbn} autoCapitalize="off" autoCorrect="off" value={isbn} onChange={e => { lookupId.current++; setFeedback(''); setIsbn(e.target.value); }} />
                 </label>
                 {!lockedIsbn && <button type="button" disabled={!isbn13(isbn) || feedback === 'loading'} className="edition-submit gap-2 px-3" onClick={() => lookup(isbn)}>
-                  <i className="fa-solid fa-magnifying-glass" />{t('meta.lookup')}
+                  <i className="fa-solid fa-magnifying-glass" />{t('shelf.search')}
                 </button>}
               </div>
               {feedback && <p role="status" className={['found','loading'].includes(feedback) ? 'edition-found flex items-center gap-2' : 'text-sm text-slate-700'}>

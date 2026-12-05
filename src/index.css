@@ -212,3 +212,23 @@ button.journey-status { border-color: #56b8a6; }
     grid-column: span 2;
   }
 }
+
+.guide-screen { background: linear-gradient(165deg, #3e6561, #c5ddd4 32%, #f4f8f5 68%); }
+.guide-center { justify-content: safe center; }
+.language-choice {
+  flex: none; min-height: clamp(76px,16dvh,145px); border: 0; color: white;
+  background: #143939; font-size: 1.55rem; padding-inline: 1.4rem;
+}
+.language-choice[lang=mr] { background: #51142c; }
+.language-choice[lang=hi] { background: #102e56; }
+.language-choice::before {
+  inset: -8% 2.5rem -12% 34%; background-position: right bottom;
+  filter: brightness(0) invert(1); opacity: .25;
+}
+.edition-scan { width: fit-content; gap: 7px; padding-inline: 14px; color: white;
+  background: linear-gradient(120deg,#12403c,#177e73); box-shadow: 0 3px 9px #092c293a; }
+.search-content { padding-bottom: var(--safe-bottom); }
+.library-search { min-height: calc(100dvh - 76px - var(--safe-top) - var(--safe-bottom)); display: flex; flex-direction: column; color: #183531; }
+.search-shortcut { display: inline-flex; align-items:center; gap: .5rem; padding:.65rem .85rem; border-radius:.75rem; background:white; border:1px solid #bacfc8; font-size:.8rem; font-weight:700; }
+span.journey-status { background: #e3f1eb; color: #18544a; border: 0; }
+button.journey-status { background: linear-gradient(110deg,#16453d,#287767); border: 1px solid #103e36; }

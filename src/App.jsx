@@ -20,6 +20,7 @@ import BrandingFooter from './components/BrandingFooter';
 import { getLocalPayload, mutateLocal } from './native/localDb';
 import { lookupEdition } from './bookMetadata';
 import ReportsPage from './components/ReportsPage';
+import LibrarySearch from './components/LibrarySearch';
 import ShelfCheck from './components/ShelfCheck';
 import ReadingYear from './components/ReadingYear';
 import BookFilterStrip from './components/BookFilterStrip';
@@ -106,11 +107,14 @@ export default function App() {
   const [loadingState, setLoadingState] = useState({ text: 'Loading data...', visible: true, isSuccess: false });
   const [activeTab, setActiveTab] = useState('home');
   useEffect(() => {
+    if (activeTab !== 'search') setSearchQuery('');
     if (activeTab !== 'bookDetail') bookReturn.current = '';
     if (activeTab !== 'shelfCheck' && activeTab !== 'bookDetail') shelfReturn.current = '';
   }, [activeTab]);
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [selectedBook, setSelectedBook] = useState(null);
+  const searchOrigin = useRef('home');
+  const searchInput = useRef(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [premiumScreen, setPremiumScreen] = useState(null);
@@ -718,7 +722,7 @@ export default function App() {
     if (statusModal) { setStatusModal(null); return true; }
     if (bookModal) { setBookModal(null); return true; }
     if (drawerOpen) { setDrawerOpen(false); return true; }
-    if (searchQuery) { setSearchQuery(''); return true; }
+    if (activeTab === 'search') { setSearchQuery(''); searchInput.current?.blur(); setActiveTab(searchOrigin.current); return true; }
     if (activeTab === 'bookDetail') { leaveBookDetails(); return true; }
     if (activeTab === 'personDetail') { setActiveTab('persons'); return true; }
     if (activeTab === 'tagView') { setActiveTab('books'); setSelectedTag(null); return true; }
@@ -845,10 +849,10 @@ export default function App() {
   return (
     <div className="min-h-screen max-w-xl mx-auto flex flex-col justify-between relative shadow-2xl bg-alabaster m-0 p-0 border-0 overflow-x-hidden">
       {(bootSplash || !splashMinElapsed) && (
-        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8" style={{ background: 'linear-gradient(145deg, #123D3B 0%, #047372 52%, #0A5550 100%)' }}>
+        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8" style={{ background: 'linear-gradient(165deg, #102c29 0%, #17625d 54%, #e6f3eb 100%)' }}>
           <img src="/horizontal-logo.png" alt={t('legacy.B-wise Library')} className="w-full max-w-[300px] max-h-[120px] object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
           <p className="mt-5 text-white/85 text-xs font-semibold tracking-[0.22em] uppercase">{t('legacy.Your library. Always with you.')}</p>
-          <div className="absolute bottom-[calc(2.5rem+var(--safe-bottom))] text-white/65 text-[10px] tracking-widest uppercase">{t('legacy.B-wise Library')}</div>
+          <img src="/horizontal-colored-logo.png" alt="" className="absolute bottom-[calc(1rem+var(--safe-bottom))] h-10 w-36 object-contain" />
         </div>
       )}
 
@@ -911,7 +915,7 @@ export default function App() {
         />
       )}
 
-      <div className="app-content flex flex-1 flex-col">
+      <div className={'app-content flex flex-1 flex-col'+(activeTab === 'search' ? ' search-content' : '')}>
 
         {/* HEADER: Fixed Top Strip Fully Flush with Top Edge (Zero Gap) */}
         <header
@@ -934,88 +938,23 @@ export default function App() {
               <input
                 type="text"
                 placeholder={t('legacy.Search title, author, reader, genre, location...')}
+                ref={searchInput}
+                onFocus={() => {
+                  if (activeTab !== 'search') { searchOrigin.current = activeTab; setActiveTab('search'); }
+                }}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full bg-[#F7F5EE]/90 hover:bg-white focus:bg-white text-charcoal placeholder-stone-500/80 border-0 py-2 pl-9 pr-8 text-xs rounded-full focus:outline-none transition-all duration-200 shadow-sm focus:shadow-md relative z-0"
               />
-              {searchQuery && (
-                <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal/50 hover:text-charcoal px-1 z-10 active:scale-90 transition-transform">
-                  <i className="fa-solid fa-xmark text-xs"></i>
-                </button>
-              )}
+              <button type="button" aria-label={searchQuery ? t('year.clear') : t('shelf.scan')}
+                onClick={() => {
+                  if (searchQuery) { setSearchQuery(''); searchInput.current?.focus(); }
+                  else { searchInput.current?.blur(); setActiveTab('shelfCheck'); }
+                }}
+                className="absolute inset-y-0 right-0 grid w-10 place-items-center text-forest">
+                <i aria-hidden="true" className={'fa-solid '+(searchQuery ? 'fa-xmark' : 'fa-barcode')} />
+              </button>
             </div>
-
-            {/* Attached Live Suggestion Dropdown */}
-            {searchQuery.trim().length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1 bg-white text-charcoal rounded-b-xl shadow-2xl border border-sand/60 overflow-hidden z-50 divide-y divide-sand/30">
-                {(() => {
-                  const q = searchQuery.toLowerCase().trim();
-                  const matchBooks = (appData.books || []).filter(b =>
-                    (b.title || '').toLowerCase().includes(q) ||
-                    (b.author || '').toLowerCase().includes(q) ||
-                    (categoryLabel(b.category) || '').toLowerCase().includes(q) ||
-                    (b.location || '').toLowerCase().includes(q)
-                  ).slice(0, 4);
-
-                  const matchPersons = (appData.people || []).filter(p =>
-                    (p.name || '').toLowerCase().includes(q) ||
-                    (p.phone || '').includes(q)
-                  ).slice(0, 2);
-
-                  if (matchBooks.length === 0 && matchPersons.length === 0) {
-                    return <div className="p-2.5 text-center text-[10px] text-stone-400">{t('legacy.No matching books or readers')}</div>;
-                  }
-
-                  return (
-                    <>
-                      {matchBooks.map(b => (
-                        <div
-                          key={b.id}
-                          onClick={() => {
-                            setSelectedBook(b);
-                            setActiveTab('bookDetail');
-                            setSearchQuery('');
-                          }}
-                          className="p-2 hover:bg-sand/20 cursor-pointer flex items-center justify-between text-left"
-                        >
-                          <div className="max-w-[70%]">
-                            <p className="text-[11px] font-black truncate text-forest leading-tight">{b.title}</p>
-                            <p className="text-[9px] text-stone-500 truncate">{b.author} • {categoryLabel(b.category)}</p>
-                          </div>
-                          <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-sand/30 text-stone-700">{displayValue(b.location)}</span>
-                        </div>
-                      ))}
-
-                      {matchPersons.map(p => {
-                        const holdingCount = (p.records || []).filter(r => (r.personStatus || '').toUpperCase() === 'HOLDING').length;
-                        return (
-                          <div
-                            key={p.name}
-                            onClick={() => {
-                              setSelectedPerson(p);
-                              setActiveTab('personDetail');
-                              setSearchQuery('');
-                            }}
-                            className="p-2 bg-amber-50/50 hover:bg-amber-100/60 cursor-pointer flex items-center justify-between text-left"
-                          >
-                            <div>
-                              <p className="text-[11px] font-black text-charcoal leading-tight flex items-center space-x-1">
-                                <i className="fa-solid fa-user text-forest text-[9px] mr-1"></i>
-                                <span>{p.name}</span>
-                              </p>
-                              <p className="text-[9px] text-stone-500">{p.phone || 'Reader'}</p>
-                            </div>
-                            <span className={`text-[8.5px] font-black px-1.5 py-0.5 rounded ${holdingCount > 0 ? 'bg-amber-200 text-amber-900' : 'bg-stone-200 text-stone-700'}`}>
-                              {formatKpiNumber(holdingCount)} {t('legacy.Holding')}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </>
-                  );
-                })()}
-              </div>
-            )}
           </div>}
           <div className="!ml-auto flex items-center space-x-1 flex-none">
             <button onClick={() => setPremiumScreen('cloud')} className="relative p-2 text-white hover:opacity-80 active:scale-95 transition-all text-sm" aria-label={t('premium.cloud')} title={t('premium.cloud')}>
@@ -1076,7 +1015,7 @@ export default function App() {
         )}
 
         {/* DARK GRADIENT TOP KPI CARD (Dynamic Titles per Active Screen) */}
-        {activeTab !== 'reports' && activeTab !== 'shelfCheck' && activeTab !== 'readingYear' && activeTab !== 'personDetail' && activeTab !== 'bookDetail' && (
+        {activeTab !== 'search' && activeTab !== 'reports' && activeTab !== 'shelfCheck' && activeTab !== 'readingYear' && activeTab !== 'personDetail' && activeTab !== 'bookDetail' && (
           <div
             className="mt-3 mx-3.5 shadow-[0_4px_16px_rgba(4,115,114,0.35)] border border-white/15 rounded-2xl grid grid-cols-5 divide-x divide-white/10 text-center py-3 text-white flex-none"
             style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
@@ -1125,6 +1064,10 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'search' && <LibrarySearch query={searchQuery} books={appData.books} people={appData.people}
+            onBook={book=>{setSelectedBook(book); setActiveTab('bookDetail');}}
+            onPerson={person=>{setSelectedPerson(person); setActiveTab('personDetail');}}
+            onScan={source=>{setScanRequest(source); setActiveTab('shelfCheck');}} />}
           {activeTab === 'shelfCheck' && <ShelfCheck scanRequest={scanRequest} onScanRequestHandled={()=>setScanRequest(0)} previousQuery={shelfReturn.current} onOpen={(book, query) => {
             shelfReturn.current = query; setSelectedBook(book); setActiveTab('bookDetail');
           }} books={appData.books || []} onAdd={(book, edition) => setBookModal({isNew: true, book, edition, skipInitialLookup: true})} />}
@@ -1328,9 +1271,9 @@ export default function App() {
                   <>
                     <div className="flex items-center justify-end gap-2 py-2">
                       <span className="text-xs font-bold text-forest">{language === 'mr' ? 'ताबा स्थिती' : language === 'hi' ? 'कब्जे की स्थिति' : 'Possession Status'}</span>
-                      <div role="group" aria-label={t('ui.possession')} className="relative flex w-28 rounded-full bg-teal-100 p-1">
-                        <span aria-hidden="true" className={`absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full transition-transform duration-200 ${wishlistFilter === 'ALL' ? 'opacity-0' : wishlistFilter === 'IN_POSSESSION' ? 'translate-x-full bg-teal-600' : 'bg-forest'}`} />
-                        {['NOT_IN_POSSESSION','IN_POSSESSION'].map((value,i) => <button key={value} type="button" aria-pressed={wishlistFilter === value} onClick={() => setWishlistFilter(wishlistFilter === value ? 'ALL' : value)} className={`relative z-10 flex-1 rounded-full py-1.5 text-xs font-bold ${wishlistFilter === value ? 'text-white' : 'text-forest'}`}>{t(i ? 'ui.yes' : 'ui.no')}</button>)}
+                      <div role="group" aria-label={t('ui.possession')} className="relative flex w-28 rounded-full bg-[#365653] p-1">
+                        <span aria-hidden="true" className={`absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full transition-transform duration-200 ${wishlistFilter === 'ALL' ? 'opacity-0' : wishlistFilter === 'IN_POSSESSION' ? 'translate-x-full bg-white' : 'bg-white'}`} />
+                        {['NOT_IN_POSSESSION','IN_POSSESSION'].map((value,i) => <button key={value} type="button" aria-pressed={wishlistFilter === value} onClick={() => setWishlistFilter(wishlistFilter === value ? 'ALL' : value)} className={`relative z-10 flex-1 rounded-full py-1.5 text-xs font-bold ${wishlistFilter === value ? 'text-forest' : 'text-white'}`}>{t(i ? 'ui.yes' : 'ui.no')}</button>)}
                       </div>
                       <span className="min-w-7 rounded-full bg-forest px-2 py-1 text-center text-xs font-bold text-white">{formatKpiNumber(filteredWishlist.length)}</span>
                     </div>
@@ -1713,7 +1656,7 @@ export default function App() {
       </div>
 
       <div className="system-footer-fill" />
-      <nav aria-label={t('nav.primary')} className="floating-library-nav fixed z-40 mx-auto flex max-w-xl items-center gap-2">
+      {activeTab !== 'search' && <nav aria-label={t('nav.primary')} className="floating-library-nav fixed z-40 mx-auto flex max-w-xl items-center gap-2">
         <div className="grid h-14 min-w-0 flex-1 grid-cols-5 items-stretch rounded-full bg-[#183531] p-1 text-white shadow-lg">
           {[
             ['home', 'house', 'legacy.Home'],
@@ -1735,7 +1678,7 @@ export default function App() {
           className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#14B8A6] to-[#0F766E] text-2xl text-white shadow-lg active:scale-95">
           <i aria-hidden="true" className="fa-solid fa-plus" />
         </button>
-      </nav>
+      </nav>}
 
       {/* MID-CENTER MODALS WITH EXPLICIT FEEDBACK */}
       {bookModal && (

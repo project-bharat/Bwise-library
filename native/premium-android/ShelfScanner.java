@@ -51,6 +51,14 @@ public class ShelfScanner extends Plugin {
         call.resolve(response);
     }
     @PluginMethod public void scan(PluginCall call) {
+        if ("gallery".equals(call.getString("source"))) {
+            android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+            pick.setType("image/*");
+            pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+            try { startActivityForResult(call, pick, "galleryFinished"); }
+            catch (Exception e) { call.reject("galleryUnavailable"); }
+            return;
+        }
         ScanOptions options = new ScanOptions();
         options.setCaptureActivity(PortraitShelfCapture.class);
         options.setOrientationLocked(false);
@@ -61,6 +69,22 @@ public class ShelfScanner extends Plugin {
         options.setBarcodeImageEnabled(false);
         options.setPrompt("");
         startActivityForResult(call, options.createScanIntent(getContext()), "finished");
+    }
+
+    @ActivityCallback private void galleryFinished(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            call.resolve();
+            return;
+        }
+        android.net.Uri uri = result.getData().getData();
+        new Thread(() -> {
+            String isbn = PortraitShelfCapture.decodeImage(getContext(), uri);
+            if (isbn == null) { call.reject("invalidIsbn"); return; }
+            JSObject response = new JSObject();
+            response.put("isbn", isbn);
+            call.resolve(response);
+        }).start();
     }
 
     @ActivityCallback private void finished(PluginCall call, ActivityResult result) {
