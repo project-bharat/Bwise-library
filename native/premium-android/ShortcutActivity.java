@@ -13,6 +13,7 @@ public class ShortcutActivity extends Activity {
         if (destination != null && ("bwise://new-book".equals(destination.toString()) ||
                 "bwise://wishlist-book".equals(destination.toString()) || "bwise://scan-isbn".equals(destination.toString()))) {
             Intent open = new Intent(Intent.ACTION_VIEW, destination, this, MainActivity.class);
+            open.putExtra("bwise_request", java.util.UUID.randomUUID().toString());
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(open);
         }

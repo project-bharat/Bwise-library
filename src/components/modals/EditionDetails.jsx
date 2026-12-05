@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { categoryLabel } from '../../genres';
 import { displayValue } from '../../i18n';
-export default function EditionDetails({edition,onClose,onAdd}) {
+export default function EditionDetails({edition,onClose,onAdd,extraAction}) {
  const {language}=useTranslation();
  const l=(en,mr,hi)=>language==='mr'?mr:language==='hi'?hi:en;
  useEffect(() => {
@@ -25,6 +25,7 @@ export default function EditionDetails({edition,onClose,onAdd}) {
  </div>
  <dl className="grid grid-cols-2 gap-x-4 gap-y-3">{rows.map(([label,value])=> <div key={label} className="min-w-0 border-b border-slate-100 pb-2"><dt className="text-[11px] text-slate-500">{label}</dt><dd className="break-words text-sm font-medium text-slate-900">{value ?? '—'}{value === '' && '—'}</dd></div>)}</dl>
  {[[l('Category','श्रेणी','श्रेणी'),categoryLabel(edition.category, language)],[l('Subjects','विषय','विषय'),edition.subjects?.join(', ')],[l('Tags','टॅग','टैग'),edition.tags?.join(', ')],[l('Description','वर्णन','विवरण'),edition.description]].map(([label,value])=>value && <section key={label} className="mt-4"><h3 className="text-xs font-bold text-slate-500">{label}</h3><p className="whitespace-pre-wrap break-words text-sm">{value}</p></section>)}
+ {extraAction}
  {onAdd&&<button type="button" className="edition-submit mt-4 w-full" onClick={()=>onAdd(edition)}>{l('+ Add to My Library','+ माझ्या ग्रंथालयात जोडा','+ मेरी लाइब्रेरी में जोड़ें')}</button>}
  </section></div>;
 }

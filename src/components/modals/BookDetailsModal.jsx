@@ -194,7 +194,7 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
           <h2 id="book-entry-title" className="min-w-0 flex-1 text-lg font-black leading-tight">
             {isNew ? t('legacy.New Book Entry') : t('legacy.Edit Book Details')}
           </h2>
-          {canScan && !lockedIsbn && <button type="button" disabled={scanBusy} className="edition-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
+          {canScan && !lockedIsbn && <button type="button" disabled={scanBusy} className="edition-scan entry-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
           <button type="button" onClick={onClose} className="h-10 w-9 shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
         </div>
       </header>
@@ -240,10 +240,10 @@ export default function BookDetailsModal({ authors = [], people = [], isNew, ini
                   {!fetchedCover && cover.data && !changeCover && <button type="button" className="text-xs font-bold text-teal-800" onClick={()=>setChangeCover(true)}>{uiLanguage==='mr'?'मुखपृष्ठ बदला':uiLanguage==='hi'?'कवर बदलें':'Change Cover'}</button>}
                   {!fetchedCover && (!cover.data || changeCover) && <div className="flex flex-wrap gap-2">
                     <button type="button" disabled={coverBusy} onClick={openCoverCamera}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-teal-700 px-2 text-sm font-bold text-teal-800">
+                      className="entry-media">
                       <i className="fa-solid fa-camera" /><span className="sr-only">{t('meta.takePhoto')}</span>
                     </button>
-                    <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-teal-700 px-2 text-sm font-bold text-teal-800 focus-within:ring-2 focus-within:ring-teal-500">
+                    <label className="entry-media cursor-pointer focus-within:ring-2 focus-within:ring-teal-500">
                       <i className="fa-regular fa-image" /><span className="sr-only">{t('meta.gallery')}</span>
                       <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={coverBusy} onChange={async e => {
                         const file = e.target.files?.[0]; e.target.value = '';

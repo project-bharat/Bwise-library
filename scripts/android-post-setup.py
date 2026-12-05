@@ -177,6 +177,8 @@ if contacts_registration not in main_source:
         '        registerPlugin(ShelfScanner.class);\n        ' + contacts_registration,
         1,
     )
+if 'registerPlugin(LibraryRoutes.class)' not in main_source:
+    main_source = main_source.replace('registerPlugin(ShelfScanner.class);', 'registerPlugin(ShelfScanner.class);\n        registerPlugin(LibraryRoutes.class);', 1)
 if 'EdgeLayout.install(this)' not in main_source:
     main_source = main_source.replace(
         '        super.onCreate(state);',
@@ -203,6 +205,23 @@ for dependency in dependencies:
 with open(gradle, 'w', encoding='utf-8') as gradle_file:
     gradle_file.write(gradle_source)
 
+
+# Use the same branded first frame for Android's starting window and the WebView.
+styles_path = os.path.join(android_res, 'values', 'styles.xml')
+with open(styles_path, encoding='utf-8') as file:
+    styles = file.read()
+styles = re.sub(r'(<style name="AppTheme.NoActionBarLaunch"[^>]*>).*?</style>', r'''\1
+        <item name="windowSplashScreenBackground">#183531</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/bwise_launch_mark</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>''', styles, flags=re.S)
+styles = styles.replace('<item name="android:background">@null</item>', '<item name="android:windowBackground">#183531</item>')
+with open(styles_path, 'w', encoding='utf-8') as file:
+    file.write(styles)
+launch_dir = os.path.join(android_res, 'drawable-nodpi')
+os.makedirs(launch_dir, exist_ok=True)
+shutil.copy2(os.path.join(os.path.dirname(__file__), '..', 'public', 'launch-mark.png'),
+             os.path.join(launch_dir, 'bwise_launch_mark.png'))
 
 # Build a transparent, safely-scaled monogram for the native Android splash.
 # The native splash background is supplied by capacitor.config.json; the HTML splash

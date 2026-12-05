@@ -29,7 +29,8 @@ export default function FirstRunSetup({ step, onChooseLanguage, onTourBack, onFi
     const touch = event.changedTouches[0];
     const dx = touch.clientX - start.x;
     if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(touch.clientY - start.y)) return;
-    setSlide(index => Math.max(0, Math.min(2, index + (dx < 0 ? 1 : -1))));
+    if (slide === 2 && dx < 0) setQuick(true);
+    else setSlide(index => Math.max(0, Math.min(2, index + (dx < 0 ? 1 : -1))));
   }
   const permissions = [
     ['notifications', 'bell', () => LocalNotifications.requestPermissions()],
@@ -60,18 +61,18 @@ export default function FirstRunSetup({ step, onChooseLanguage, onTourBack, onFi
       ['handshake', l('Track lending & borrowing','देवाणघेवाणीची नोंद ठेवा','उधार का हिसाब रखें'), l('Know who has your books, set return dates and reminders.','पुस्तके कोणाकडे आहेत ते पाहा, परताव्याच्या तारखा व स्मरणपत्रे ठेवा.','जानें किताबें किसके पास हैं, वापसी की तारीख और रिमाइंडर तय करें।')],
       ['chart-line', l('Wishlist & reading insights','इच्छासूची आणि वाचनाचा आढावा','इच्छासूची और पठन का विवरण'), l('Save books to buy and track reading goals and history.','घ्यायची पुस्तके जतन करा आणि वाचनाचे उद्दिष्ट व इतिहास पाहा.','खरीदने की किताबें सहेजें और पठन लक्ष्य व इतिहास देखें।')]
     ];
-    return <section className="fixed inset-0 z-[90] guide-screen flex flex-col overflow-hidden px-6 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] text-[#183531]">
+    return <section className="fixed inset-0 z-[90] guide-screen tour-screen flex flex-col overflow-hidden px-6 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] text-[#183531]">
       {quickStart ? <div className="mx-auto flex w-full max-w-md min-h-0 flex-1 flex-col overflow-y-auto guide-center gap-4">
         <h1 className="text-center text-2xl font-black">{l('Get started','सुरुवात करा','शुरू करें')}</h1>
-        {[[ 'book',l('Add your first book','पहिले पुस्तक जोडा','पहली किताब जोड़ें')],['restore',l('Import local backup','स्थानिक बॅकअप आयात करा','स्थानीय बैकअप आयात करें')],['drive',l('Restore from Google Drive','Google Drive वरून पुनर्संचयित करा','Google Drive से बहाल करें')],['premium',l('Sign in as Premium user','प्रीमियम वापरकर्ता म्हणून प्रवेश करा','प्रीमियम उपयोगकर्ता के रूप में साइन इन करें')]].map(([action,title])=><button key={action} type="button" onClick={()=>onQuickStart(action)} className={'quick-card quick-'+action}><i aria-hidden="true" className={'fa-solid fa-'+({book:'book-medical',restore:'file-import',drive:'cloud-arrow-down',premium:'crown'}[action])}/><span>{title}</span><span aria-hidden="true">›</span></button>)}
+        {[[ 'book',l('Add your first book','पहिले पुस्तक जोडा','पहली किताब जोड़ें')],['restore',l('Import local backup','स्थानिक बॅकअप आयात करा','स्थानीय बैकअप आयात करें')],['drive',l('Restore from Google Drive','Google Drive वरून पुनर्संचयित करा','Google Drive से बहाल करें')],['premium',l('Sign in as Premium user','प्रीमियम वापरकर्ता म्हणून प्रवेश करा','प्रीमियम उपयोगकर्ता के रूप में साइन इन करें')]].map(([action,title])=><button key={action} type="button" onClick={()=>onQuickStart(action)} className={'quick-card quick-'+action}>{action==='premium' ? <i aria-hidden="true"><img src="/ic_launcher_premium_foreground.png" className="h-7 w-7 object-contain" alt="" /></i> : <i aria-hidden="true" className={'fa-solid fa-'+({book:'book-medical',restore:'file-import',drive:'cloud-arrow-down',}[action])}/>}<span>{title}</span><span aria-hidden="true">›</span></button>)}
         <button type="button" onClick={()=>onQuickStart('home')} className="p-3 text-sm font-bold">{l('Skip for now','आत्ता वगळा','अभी छोड़ें')}</button>
       </div> : <>
+        <button type="button" onClick={()=>setQuick(true)} className="self-end px-3 py-2 text-sm font-semibold text-white">{l('Skip','वगळा','छोड़ें')}</button>
         <div onTouchStart={e=>{gesture.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchEnd={swipe} onTouchCancel={()=>{gesture.current=null;}} className="mx-auto flex max-w-md min-h-0 flex-1 flex-col overflow-y-auto items-center guide-center gap-6 text-center">
           <img src={'/tour/TourSlide'+(slide+1)+(language === 'en' ? '' : '.'+language)+'.svg'} alt="" className="w-full max-w-[320px] h-auto" />
           <h1 className="text-2xl font-black">{slides[slide][1]}</h1><p>{slides[slide][2]}</p>
         </div>
-          <div className="mb-4 flex justify-center gap-2">{slides.map((_,i)=><button key={i} type="button" aria-label={String(i+1)} aria-current={i===slide} onClick={()=>setSlide(i)} className={'h-3 w-3 rounded-full '+(i===slide?'bg-teal-700':'bg-teal-200')}/>)}</div>
-        <footer className="flex items-center justify-between"><button type="button" onClick={()=>setQuick(true)} className="p-3 font-bold">{l('Skip','वगळा','छोड़ें')}</button><button type="button" onClick={()=>slide===2?setQuick(true):setSlide(slide+1)} className="rounded-xl bg-[#1E7E72] px-6 py-3 font-bold text-white">{slide===2?l('Get started','सुरुवात करा','शुरू करें'):l('Next','पुढे','आगे')} ›</button></footer>
+        <div className="flex justify-center gap-2" aria-label={`${slide+1} / 3`}>{slides.map((_,i)=><span key={i} className={'h-2.5 w-2.5 rounded-full '+(i===slide?'bg-teal-800':'bg-teal-200')}/>)}</div>
       </>}
       <img src="/horizontal-colored-logo.png" alt="Bwise Library" className="mx-auto mt-4 h-10 w-36 shrink-0 object-contain" />
     </section>;
@@ -94,7 +95,7 @@ export default function FirstRunSetup({ step, onChooseLanguage, onTourBack, onFi
   }
 
   return <div className="fixed inset-0 z-[90] flex flex-col items-center justify-end permissions-backdrop pt-[var(--safe-top)]">
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[#183531]"><img src="/horizontal-logo.png" alt="Bwise Library" className="w-64 max-w-full object-contain"/></div>
+    <div className="flex min-h-0 flex-1 flex-col items-center pt-[clamp(12px,7dvh,64px)]"><img src="/bwise_stacked_mono.png" alt="Bwise Library" className="h-9 object-contain"/><p className="mt-2 text-sm font-medium text-[#526A65]">{l("Your Personal Library Companion","तुमच्या वैयक्तिक ग्रंथालयाचा सोबती","आपकी निजी लाइब्रेरी का साथी")}</p></div>
     <section role="dialog" aria-modal="true" aria-labelledby="setup-permissions" className="permissions-sheet max-h-full w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pt-5 pb-[calc(1.25rem+var(--safe-bottom))]">
       <h2 id="setup-permissions" className="text-xl font-black text-forest">{t('setup.permissions')}</h2>
       <p className="mt-1 text-sm text-slate-600">{t('setup.explanation')}</p>

@@ -45,7 +45,7 @@ async function addCover(info, image, source = 'isbn') {
   } catch { /* Metadata is still usable when the image is unavailable. */ }
 }
 
-export async function searchBookMetadataPage(query, offset = 0) {
+export async function searchBookMetadataPage(query, offset = 0, preferredLanguage) {
   const code = isbn13(query);
   if (code) {
     const result = offset ? null : await lookupEdition(code);
@@ -54,6 +54,11 @@ export async function searchBookMetadataPage(query, offset = 0) {
   const term = query.trim(), size = 8;
   const googleParams = new URLSearchParams({q:term,maxResults:String(size),startIndex:String(offset),printType:'books'});
   const openParams = new URLSearchParams({q:term,limit:String(size),offset:String(offset),fields:'key,title,author_name,cover_i,isbn,language,publisher,first_publish_year,number_of_pages_median,subject'});
+  const lang = { English:['en','eng'], Marathi:['mr','mar'], Hindi:['hi','hin'] }[preferredLanguage];
+  if (lang) {
+    googleParams.set('langRestrict',lang[0]);
+    openParams.set('q',term+' language:'+lang[1]);
+  }
   const [google,open] = await Promise.allSettled([
     request('https://www.googleapis.com/books/v1/volumes?'+googleParams),
     request('https://openlibrary.org/search.json?'+openParams)

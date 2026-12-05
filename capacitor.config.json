@@ -12,7 +12,7 @@
     "SplashScreen": {
       "launchShowDuration": 1800,
       "launchAutoHide": false,
-      "backgroundColor": "#1E3535",
+      "backgroundColor": "#183531",
       "showSpinner": false
     },
     "LocalNotifications": {

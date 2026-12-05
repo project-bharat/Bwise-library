@@ -9,13 +9,16 @@ export async function initNative() {
   window.open = (url) => { if (url) Browser.open({ url: String(url) }); return null; };
   // Register notification actions so the WhatsApp action opens the prefilled chat.
   registerDueNotificationActions().catch(error => console.warn('[notifications] init failed', error));
-  // Let Capacitor's configured launchAutoHide/launchShowDuration display the native
-  // launcher-mark splash first; React then shows the branded horizontal-logo splash.
+
 }
 
 export async function hideNativeSplash() {
   if (!Capacitor.isNativePlatform()) return;
   try { await SplashScreen.hide(); } catch (error) { console.warn('[splash] hide failed', error); }
+}
+
+export function setLightStatusBackground(light) {
+  if (Capacitor.getPlatform() === 'android') SystemBars.setStyle({bar: SystemBarType.StatusBar, style: light ? SystemBarsStyle.Light : SystemBarsStyle.Dark}).catch(() => {});
 }
 
 export function setLightNavigationBackground(light) {

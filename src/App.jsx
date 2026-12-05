@@ -3,13 +3,14 @@ import { displayValue } from './i18n';
 import { categoryLabel } from './genres';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import html2pdf from 'html2pdf.js';
+import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import brandIcon from './assets/brand-icon.png?inline';
 import { libraryPremium } from './native/premium';
 import PremiumFlow from './components/PremiumFlow';
 import { isNative } from './native/storage';
 import FirstRunSetup from './components/FirstRunSetup';
-import { hideNativeSplash, setLightNavigationBackground } from './native/init';
+import { setLightStatusBackground, hideNativeSplash, setLightNavigationBackground } from './native/init';
 import { scheduleDueDateNotifications, scheduleMorningReminder } from './native/dueNotifications';
 import { saveAndShareBlob, isShareCancel } from './native/files';
 import { getLocalDateKey, formatDisplayDate, getStatusBadgeStyle, displayStatus, EMPTY_INITIAL_DATA } from './utils';
@@ -20,6 +21,7 @@ import BrandingFooter from './components/BrandingFooter';
 import { getLocalPayload, mutateLocal } from './native/localDb';
 import { lookupEdition } from './bookMetadata';
 import ReportsPage from './components/ReportsPage';
+import SuggestedBooks from './components/SuggestedBooks';
 import LibrarySearch from './components/LibrarySearch';
 import ShelfCheck from './components/ShelfCheck';
 import ReadingYear from './components/ReadingYear';
@@ -37,6 +39,7 @@ import AccountModal from './components/modals/AccountModal';
 import { libraryApi } from './native/libraryApi';
 import { initializeAccountAuth, observeAccount, signInWithGoogle, signOutAccount } from './native/accountAuth';
 
+const launcherRoutes = registerPlugin('LibraryRoutes');
 export default function App() {
   const { t, language } = useTranslation();
   const formatKpiNumber = value => formatLocaleNumber(value || 0, {
@@ -243,10 +246,24 @@ export default function App() {
   };
 
   useEffect(() => {
-    hideNativeSplash().catch(error => console.warn('[splash] native splash hide failed', error));
-    const splashTimer = setTimeout(() => setSplashMinElapsed(true), 2200);
-    return () => clearTimeout(splashTimer);
+    let live = true, timer;
+    const launch = document.getElementById('launch');
+    async function start() {
+      await launch?.querySelector('img')?.decode().catch(() => {});
+      if (!live) return;
+      await hideNativeSplash();
+      if (!live) return;
+      launch?.classList.add('running');
+      timer = setTimeout(() => setSplashMinElapsed(true), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1900);
+    }
+    start();
+    return () => { live = false; clearTimeout(timer); };
   }, []);
+  useEffect(() => {
+    if (bootSplash || !splashMinElapsed) return;
+    const launch = document.getElementById('launch');
+    if (launch) { launch.style.opacity = '0'; const timer = setTimeout(() => launch.remove(), 250); return () => clearTimeout(timer); }
+  }, [bootSplash, splashMinElapsed]);
 
   useEffect(() => {
     // Local-first startup: load the phone database without requiring a Google account or server.
@@ -693,6 +710,7 @@ export default function App() {
   }).length;
 
   useEffect(() => {
+    setLightStatusBackground(!bootSplash && splashMinElapsed && setup === 'permissions');
     setLightNavigationBackground(
       !bootSplash && splashMinElapsed &&
       Boolean(setup || (premiumScreen && premiumScreen !== 'prompt') || bookModal || openBookFilter)
@@ -742,12 +760,12 @@ export default function App() {
     if (!isNative()) return undefined;
     let listener = null;
     let active = true;
-    // BridgeActivity delivers ACTION_VIEW through appUrlOpen on cold and warm launches.
-    // Consume that retained event once, after the library and the WebView are ready.
-    const openShortcut = ({url}) => {
-      if (!active || !['bwise://new-book','bwise://wishlist-book','bwise://scan-isbn'].includes(url)) return;
+    let lastRequest;
+    const openShortcut = ({id, url}) => {
+      if (!active || !id || lastRequest === id || !url) return;
+      lastRequest = id;
       shortcutSession.current = true;
-      setPendingShortcut({url});
+      setPendingShortcut({id, url});
     };
     const openReading = () => {
       if (!sessionStorage.getItem('bwise-open-reading')) return;
@@ -757,7 +775,11 @@ export default function App() {
     };
     window.addEventListener('bwise-open-reading', openReading);
     openReading();
-    CapApp.addListener('appUrlOpen', openShortcut).then(handle => { if (active) listener = handle; else handle.remove(); });
+    launcherRoutes.addListener('requested', openShortcut).then(async handle => {
+      if (!active) { await handle.remove(); return; }
+      listener = handle;
+      openShortcut(await launcherRoutes.pending());
+    }).catch(error => console.warn('[launcher]', error));
     return () => { window.removeEventListener('bwise-open-reading', openReading); active = false; if (listener) listener.remove(); };
   }, []);
 
@@ -793,6 +815,7 @@ export default function App() {
       setActiveTab('books');
       setBookModal({isNew:true, book:{}, shortcutKey:performance.now()});
     }
+    if (pendingShortcut.id) launcherRoutes.acknowledge({id:pendingShortcut.id}).catch(error => console.warn('[launcher]', error));
   }, [pendingShortcut, bootSplash, splashMinElapsed]);
 
   if (!bootSplash && splashMinElapsed && setup) return <>
@@ -848,14 +871,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen max-w-xl mx-auto flex flex-col justify-between relative shadow-2xl bg-alabaster m-0 p-0 border-0 overflow-x-hidden">
-      {(bootSplash || !splashMinElapsed) && (
-        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8" style={{ background: 'linear-gradient(165deg, #102c29 0%, #17625d 54%, #e6f3eb 100%)' }}>
-          <img src="/horizontal-logo.png" alt={t('legacy.B-wise Library')} className="w-full max-w-[300px] max-h-[120px] object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-          <p className="mt-5 text-white/85 text-xs font-semibold tracking-[0.22em] uppercase">{t('legacy.Your library. Always with you.')}</p>
-          <img src="/horizontal-colored-logo.png" alt="" className="absolute bottom-[calc(1rem+var(--safe-bottom))] h-10 w-36 object-contain" />
-        </div>
-      )}
-
       {/* Status Toast: Bottom Notification Pill with High Contrast Badging */}
       {loadingState.visible && (
         <div className="fixed bottom-[calc(5rem+var(--safe-bottom))] left-0 right-0 z-50 flex justify-center pointer-events-none transition-all animate-bounce-short">
@@ -1137,7 +1152,7 @@ export default function App() {
                       <tr>
                         <th className="px-2.5 py-2 w-[44%]">{t('legacy.Title & Author')}</th>
                         <th className="px-1.5 py-2 w-[19%]">{t('legacy.Initial Status')}</th>
-                        <th className="px-1.5 py-2 w-[19%]">{t('legacy.Cur. status')}</th>
+                        <th className="px-1.5 py-2 w-[19%]">{t('legacy.Current Status')}</th>
                         <th className="px-2 py-2 w-[18%]">{t('legacy.Location')}</th>
                       </tr>
                     </thead>
@@ -1269,6 +1284,7 @@ export default function App() {
 
                 return (
                   <>
+                    <SuggestedBooks key={wishlistModal?.shortcutKey || "wishlist"} data={appData} onUpdated={setAppData} onLibrary={book=>setBookModal({isNew:true,book,edition:book,skipInitialLookup:true})}/>
                     <div className="flex items-center justify-end gap-2 py-2">
                       <span className="text-xs font-bold text-forest">{language === 'mr' ? 'ताबा स्थिती' : language === 'hi' ? 'कब्जे की स्थिति' : 'Possession Status'}</span>
                       <div role="group" aria-label={t('ui.possession')} className="relative flex w-28 rounded-full bg-[#365653] p-1">
@@ -1383,7 +1399,7 @@ export default function App() {
           {activeTab === 'persons' && (
             <div className="space-y-3">
               {/* Status Capsule Filter Bar */}
-              <div className="bg-white p-2 rounded-xl border border-sand/50 shadow-sm flex items-center space-x-1.5 overflow-x-auto hide-scrollbar">
+              <div className="py-2 flex items-center space-x-1.5 overflow-x-auto hide-scrollbar">
                 {['ALL', 'Lost', 'Holding', 'Gifted', 'Returned'].map((st) => (
                   <button
                     key={st}
@@ -1417,7 +1433,7 @@ export default function App() {
                       <tr>
                         <th className="px-3 py-2">{t('legacy.Reader Name')}</th>
                         <th className="w-[5.5rem] px-1 py-2 text-center">{t('legacy.Books')}</th>
-                        <th className="w-[5.75rem] px-1 py-2 text-right no-print">{t('legacy.Action')}</th>
+                        <th className="w-[5.75rem] px-1 py-2 text-center no-print">{t('legacy.Action')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-sand/30 font-medium text-charcoal">
@@ -1557,7 +1573,7 @@ export default function App() {
                       <tr>
                         <th className="px-2.5 py-2 w-[44%]">{t('legacy.Title & Details')}</th>
                         <th className="px-1.5 py-2 w-[19%]">{t('legacy.Initial Status')}</th>
-                        <th className="px-1.5 py-2 w-[19%]">{t('legacy.Cur. Status')}</th>
+                        <th className="px-1.5 py-2 w-[19%]">{t('legacy.Current Status')}</th>
                         <th className="px-2 py-2 w-[18%]">{t('legacy.Location')}</th>
                       </tr>
                     </thead>
