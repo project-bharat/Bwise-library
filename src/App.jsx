@@ -1,3 +1,5 @@
+import { sameEdition } from './recommendations';
+import NotificationsPage from './components/NotificationsPage';
 import { readBackupFile } from './native/readBackupFile';
 import { displayValue } from './i18n';
 import { categoryLabel } from './genres';
@@ -11,7 +13,7 @@ import PremiumFlow from './components/PremiumFlow';
 import { isNative } from './native/storage';
 import FirstRunSetup from './components/FirstRunSetup';
 import { setLightStatusBackground, hideNativeSplash, setLightNavigationBackground } from './native/init';
-import { scheduleDueDateNotifications, scheduleMorningReminder } from './native/dueNotifications';
+import { scheduleDueDateNotifications, reconcileReadingReminders, legacyReadingReminder } from './native/dueNotifications';
 import { saveAndShareBlob, isShareCancel } from './native/files';
 import { getLocalDateKey, formatDisplayDate, getStatusBadgeStyle, displayStatus, EMPTY_INITIAL_DATA } from './utils';
 import { formatLocaleDate, formatLocaleNumber, setLanguage as persistLanguage } from './i18n';
@@ -91,7 +93,9 @@ export default function App() {
   const handleLanguageChange = (lang) => { persistLanguage(lang); };
   const openLanguageSetup = () => { setDrawerOpen(false); setSetup('language-change'); };
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
-  const [morningReminder, setMorningReminder] = useState(() => localStorage.getItem('bwise-morning-reminder') !== 'off');
+  const readingReminders = appData.config.readingReminders;
+  const [feedSuggestions,setFeedSuggestions]=useState([]);
+  const legacyMorning = useRef(legacyReadingReminder(localStorage.getItem('bwise-morning-reminder') !== 'off'));
   const [pendingShortcut, setPendingShortcut] = useState(null);
   const shortcutSession = useRef(false);
   const [scanRequest, setScanRequest] = useState(0);
@@ -100,14 +104,15 @@ export default function App() {
   }, [language]);
   useEffect(() => {
     if (bootSplash || setup) return;
-    let current = true;
-    const refresh = () => {
-      if (current && document.visibilityState === 'visible') scheduleMorningReminder(morningReminder).catch(error => console.warn('[morning reminder]', error));
-    };
+    if (!readingReminders) {
+      mutateLocal('initializeReadingReminders',[[legacyMorning.current]]).then(setAppData).catch(error=>console.warn('[reminders]',error));
+      return;
+    }
+    const refresh = () => reconcileReadingReminders(readingReminders).catch(error=>console.warn('[reminders]',error));
     refresh();
-    document.addEventListener('visibilitychange', refresh);
-    return () => { current = false; document.removeEventListener('visibilitychange', refresh); };
-  }, [morningReminder, language, bootSplash, setup]);
+    const listener = CapApp.addListener('resume',refresh);
+    return () => { listener.then(handle=>handle.remove()).catch(()=>{}); };
+  }, [readingReminders, language, bootSplash, setup]);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [loadingState, setLoadingState] = useState({ text: 'Loading data...', visible: true, isSuccess: false });
   const [activeTab, setActiveTab] = useState('home');
@@ -301,6 +306,11 @@ export default function App() {
     // Keep due-date reminders aligned with the local library after startup and every data update.
     scheduleDueDateNotifications(appData).catch(error => console.warn('[notifications] scheduling failed', error));
   }, [appData.books, appData.people, bootSplash, setup]);
+
+  async function toggleEditionLike(book) {
+    try {setAppData(await mutateLocal('toggleSuggestionLike',[book]));}
+    catch {triggerStatus(t('notificationPage.error'),false);}
+  }
 
   async function addSuggestedWishlist(book) {
     try {
@@ -743,10 +753,10 @@ export default function App() {
     if (accountModal) { setAccountModal(false); return true; }
     if (wishlistModal) { setWishlistModal(null); return true; }
     if (adminConfigModal) { setAdminConfigModal(null); return true; }
+    if (drawerOpen) { setDrawerOpen(false); return true; }
     if (personModal) { setPersonModal(null); return true; }
     if (statusModal) { setStatusModal(null); return true; }
     if (bookModal) { setBookModal(null); return true; }
-    if (drawerOpen) { setDrawerOpen(false); return true; }
     if (activeTab === 'search') { setSearchQuery(''); searchInput.current?.blur(); setActiveTab(searchOrigin.current); return true; }
     if (activeTab === 'bookDetail') { leaveBookDetails(); return true; }
     if (activeTab === 'personDetail') { setActiveTab('persons'); return true; }
@@ -892,7 +902,7 @@ export default function App() {
     <div className="min-h-screen max-w-xl mx-auto flex flex-col justify-between relative shadow-2xl bg-alabaster m-0 p-0 border-0 overflow-x-hidden">
       {/* Status Toast: Bottom Notification Pill with High Contrast Badging */}
       {loadingState.visible && (
-        <div className="fixed bottom-[calc(5rem+var(--safe-bottom))] left-0 right-0 z-50 flex justify-center pointer-events-none transition-all animate-bounce-short">
+        <div className="fixed bottom-[calc(5rem+var(--safe-bottom))] left-0 right-0 z-[125] flex justify-center pointer-events-none transition-all animate-bounce-short">
           <span className={`px-4 py-1.5 rounded-full text-xs font-bold tracking-wide shadow-2xl border flex items-center ${
             loadingState.isSuccess
               ? 'bg-emerald-800 text-emerald-100 border-emerald-500'
@@ -956,8 +966,9 @@ export default function App() {
           id="appHeader"
           className="fixed inset-x-0 top-0 z-40 flex items-center justify-between space-x-3 text-white shadow-[0_4px_20px_rgba(0,0,0,0.25)]"
         >
+          {activeTab === 'readingYear' && <h1 className="text-xl font-black">{t('year.title')}</h1>}
           {activeTab === 'shelfCheck' && <h1 className="text-xl font-black">{language==='mr'?'पुस्तके शोधा':language==='hi'?'किताबें खोजें':'Search Books'}</h1>}
-          {activeTab !== 'shelfCheck' && activeTab !== 'readingYear' && <div className="relative min-w-0 flex-1 max-w-[68%]">
+          {activeTab !== 'shelfCheck' && activeTab !== 'readingYear' && <div className="relative min-w-0 flex-1 max-w-[73%]">
             <div className="relative rounded-full transition-all duration-200 p-[1px] group focus-within:p-[1.5px]"
                  style={{
                    background: searchQuery.trim().length > 0
@@ -1004,50 +1015,6 @@ export default function App() {
             </button>
           </div>
         </header>
-
-        {alertsOpen && (
-          <div className="fixed top-[calc(60px+var(--safe-top))] right-[max(8px,var(--safe-right))] z-[60] w-[min(340px,calc(100vw-16px))] rounded-xl border border-sand/60 bg-white text-charcoal shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-3 py-2 bg-forest text-white">
-              <h3 className="text-xs font-black uppercase tracking-wide">{t('legacy.Notifications')}</h3>
-              <button onClick={() => setAlertsOpen(false)} aria-label={t('legacy.Close notifications')}><i className="fa-solid fa-xmark"></i></button>
-            </div>
-            {isNative() && <label className="flex items-center justify-between gap-3 border-b px-3 py-2 text-xs font-bold">{t('setup.morningToggle')}<input type="checkbox" checked={morningReminder} onChange={e => {
-              const enabled = e.target.checked;
-              localStorage.setItem('bwise-morning-reminder', enabled ? 'on' : 'off');
-              setMorningReminder(enabled);
-            }}/></label>}
-            {dueAlertBooks.length > 0 && <div className="p-3 border-b border-sand/40 space-y-2">
-              <p className="text-[10px] font-black uppercase text-rose-700">{t('counts.dueLoans', { count: formatKpiNumber(dueAlertBooks.length) })}</p>
-              {dueAlertBooks.slice(0, 5).map(book => {
-                const reader = (appData.people || []).find(p => String(p.name || '').toLowerCase() === String(book.person || '').toLowerCase());
-                const phone = String(reader?.phone || '').replace(/\D/g, '');
-                const dueDate = dueDateKey(book.promiseReturnDate);
-                const isOverdue = dueDate < localTodayKey;
-                const message = t(isOverdue ? 'legacy.WhatsApp overdue reminder' : 'legacy.WhatsApp due reminder', {
-                  reader: book.person,
-                  title: book.title,
-                  dueDate
-                });
-                const waUrl = phone ? `https://wa.me/${phone.length === 10 ? '91' : ''}${phone}?text=${encodeURIComponent(message)}` : `https://wa.me/?text=${encodeURIComponent(message)}`;
-                return <div key={book.id} className="flex items-center justify-between gap-2">
-                  <button className="min-w-0 flex-1 text-left" onClick={() => { setSelectedBook(book); setActiveTab('bookDetail'); setAlertsOpen(false); }}>
-                    <span className="block text-[11px] font-bold truncate">{book.title}</span>
-                    <span className="block text-[10px] text-stone-500 truncate">{t('legacy.Held by')} {book.person}</span>
-                    <span className={`block text-[10px] font-bold ${isOverdue ? 'text-rose-700' : 'text-amber-700'}`}>
-                      {isOverdue ? t('legacy.Overdue · {{date}}', { date: dueDate }) : t('legacy.Due today')}
-                    </span>
-                  </button>
-                  <button onClick={() => { window.open(waUrl, '_blank'); setAlertsOpen(false); }} className="shrink-0 rounded-full bg-emerald-600 text-white px-2.5 py-1.5 text-[10px] font-bold"><i className="fa-brands fa-whatsapp mr-1"></i>{t('legacy.Remind')}</button>
-                </div>;
-              })}
-            </div>}
-            <button onClick={() => { setActiveTab('wishlist'); setAlertsOpen(false); }} className="w-full p-3 text-left flex items-center justify-between hover:bg-sand/20">
-              <span><span className="block text-[11px] font-bold">{t('legacy.Wishlist')}</span><span className="block text-[10px] text-stone-500">{t('legacy.You have {{count}} items to get.', { count: wishlistAlertCount })}</span></span>
-              <i className="fa-solid fa-chevron-right text-stone-400"></i>
-            </button>
-            {dueAlertBooks.length === 0 && wishlistAlertCount === 0 && <p className="p-4 text-center text-xs text-stone-500">{t('legacy.You’re all caught up.')}</p>}
-          </div>
-        )}
 
         {/* DARK GRADIENT TOP KPI CARD (Dynamic Titles per Active Screen) */}
         {activeTab !== 'search' && activeTab !== 'reports' && activeTab !== 'shelfCheck' && activeTab !== 'readingYear' && activeTab !== 'personDetail' && activeTab !== 'bookDetail' && (
@@ -1104,7 +1071,7 @@ export default function App() {
             onPerson={person=>{setSelectedPerson(person); setActiveTab('personDetail');}}
             onOnline={query=>{setOnlineQuery(query);setActiveTab('shelfCheck');}} onAdd={title=>setBookModal({isNew:true,book:{title}})}
             onScan={source=>{setOnlineQuery('');setScanRequest(source); setActiveTab('shelfCheck');}} />}
-          {activeTab === 'shelfCheck' && <ShelfCheck onlineQuery={onlineQuery} wishlist={appData.wishlist} onWishlist={addSuggestedWishlist} scanRequest={scanRequest} onScanRequestHandled={()=>setScanRequest(0)} previousQuery={shelfReturn.current} onOpen={(book, query) => {
+          {activeTab === 'shelfCheck' && <ShelfCheck likes={appData.config.suggestionLikes} onLike={toggleEditionLike} onlineQuery={onlineQuery} wishlist={appData.wishlist} onWishlist={addSuggestedWishlist} scanRequest={scanRequest} onScanRequestHandled={()=>setScanRequest(0)} previousQuery={shelfReturn.current} onOpen={(book, query) => {
             shelfReturn.current = query; setSelectedBook(book); setActiveTab('bookDetail');
           }} books={appData.books || []} onAdd={(book, edition) => setBookModal({isNew: true, book, edition, skipInitialLookup: true})} />}
           {activeTab === 'reports' && <ReportsPage books={appData.books || []} people={appData.people || []} wishlist={appData.wishlist || []}
@@ -1709,10 +1676,18 @@ export default function App() {
         </button>
       </nav>}
 
-      {!bootSplash && splashMinElapsed && <SuggestedBooks host={suggestionsHost} data={appData} onUpdated={setAppData} onWishlist={addSuggestedWishlist} onLibrary={book=>setBookModal({isNew:true,book,edition:book,skipInitialLookup:true})}/>}
+      {!bootSplash && splashMinElapsed && <SuggestedBooks onFeed={setFeedSuggestions} host={suggestionsHost} data={appData} onUpdated={setAppData} onWishlist={addSuggestedWishlist} onLibrary={book=>setBookModal({isNew:true,book,edition:book,skipInitialLookup:true})}/>}
+      {alertsOpen && <NotificationsPage reminders={readingReminders || [legacyMorning.current]}
+        due={dueAlertBooks.map(book=>({book,dueLabel:dueDateKey(book.promiseReturnDate)<localTodayKey?t('legacy.Overdue · {{date}}',{date:dueDateKey(book.promiseReturnDate)}):t('legacy.Due today')}))}
+        suggestions={feedSuggestions.filter(book=>!appData.wishlist.some(item=>sameEdition(item,book)))}
+        onBack={()=>setAlertsOpen(false)} onPermissionChange={()=>reconcileReadingReminders(readingReminders || [legacyMorning.current]).catch(()=>{})}
+        onSave={async reminders=>setAppData(await mutateLocal('saveReadingReminders',[reminders]))}
+        onBook={book=>{setAlertsOpen(false);setSelectedBook(book);setActiveTab('bookDetail');}}
+        onRemind={book=>handleSendWhatsAppReminder(book.person,book)}
+        onWishlist={addSuggestedWishlist}/>}
       {/* MID-CENTER MODALS WITH EXPLICIT FEEDBACK */}
       {bookModal && (
-        <BookDetailsModal books={appData.books} key={bookModal.shortcutKey}
+        <BookDetailsModal wishlist={appData.wishlist} onWishlist={addSuggestedWishlist} likes={appData.config.suggestionLikes} onLike={toggleEditionLike} books={appData.books} key={bookModal.shortcutKey}
           authors={authorNames}
           people={appData.people}
           isNew={bookModal.isNew}
@@ -1720,7 +1695,7 @@ export default function App() {
           skipInitialLookup={bookModal.skipInitialLookup}
           initialEdition={bookModal.edition}
           config={appData.config}
-          onAddReader={() => setPersonModal({ isNew: true, person: {} })}
+          onAddReader={onPick => setPersonModal({ isNew: true, person: {}, onPick })}
           onClose={() => setBookModal(null)}
           onSuccess={(payload) => {
             setBookModal(null);
@@ -1735,7 +1710,7 @@ export default function App() {
           book={statusModal.book}
           people={appData.people}
           config={appData.config}
-          onAddReader={() => setPersonModal({ isNew: true, person: {} })}
+          onAddReader={onPick => setPersonModal({ isNew: true, person: {}, onPick })}
           onClose={() => setStatusModal(null)}
           onSuccess={(payload) => {
             setStatusModal(null);
@@ -1749,8 +1724,12 @@ export default function App() {
         <PersonFormModal
           isNew={personModal.isNew}
           initial={personModal.person}
+          onNotifications={()=>setAlertsOpen(true)}
+          onBackup={()=>setPremiumScreen('cloud')}
+          onMenu={()=>setDrawerOpen(true)}
           onClose={() => setPersonModal(null)}
           onSuccess={(payload, savedName) => {
+            personModal.onPick?.(savedName);
             setPersonModal(null);
             if (payload) setAppData(payload);
             else fetchData();

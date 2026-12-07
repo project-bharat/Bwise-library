@@ -98,6 +98,11 @@ else:
     strings_xml = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
 shortcut_strings = {
     'default_web_client_id': escape(os.getenv('GOOGLE_WEB_CLIENT_ID', '')),
+    'play_internal_test': 'true' if os.getenv('BWISE_PLAY_INTERNAL_TEST') == 'true' else 'false',
+    'play_subscription_id': escape(os.getenv('PLAY_SUBSCRIPTION_ID', '')),
+    'play_monthly_id': escape(os.getenv('PLAY_MONTHLY_BASE_PLAN_ID', '')),
+    'play_yearly_id': escape(os.getenv('PLAY_YEARLY_BASE_PLAN_ID', '')),
+    'play_lifetime_id': escape(os.getenv('PLAY_LIFETIME_PRODUCT_ID', '')),
     'shortcut_scan_isbn': 'Scan ISBN',
     'shortcut_add_book': 'Add book',
     'shortcut_add_book_long': 'Add a book to your library',
@@ -105,7 +110,7 @@ shortcut_strings = {
     'shortcut_add_wishlist_long': 'Add a book to your wishlist'
 }
 for key, value in shortcut_strings.items():
-    if key == 'default_web_client_id' and value:
+    if key == 'default_web_client_id' or key.startswith('play_'):
         strings_xml = re.sub(r'<string name="default_web_client_id">.*?</string>\s*', '', strings_xml)
     if f'<string name="{key}">' not in strings_xml:
         strings_xml = strings_xml.replace('</resources>', f'    <string name="{key}">{value}</string>\n</resources>')
@@ -181,6 +186,8 @@ if 'registerPlugin(LibraryRoutes.class)' not in main_source:
     main_source = main_source.replace('registerPlugin(ShelfScanner.class);', 'registerPlugin(ShelfScanner.class);\n        registerPlugin(LibraryRoutes.class);', 1)
 if 'registerPlugin(BookSuggestions.class)' not in main_source:
     main_source = main_source.replace('registerPlugin(LibraryRoutes.class);', 'registerPlugin(LibraryRoutes.class);\n        registerPlugin(BookSuggestions.class);', 1)
+if 'registerPlugin(LibraryDeviceSettings.class)' not in main_source:
+    main_source = main_source.replace('registerPlugin(LibraryRoutes.class);', 'registerPlugin(LibraryRoutes.class);\n        registerPlugin(LibraryDeviceSettings.class);', 1)
 if 'LibraryRoutes.capture(this, getIntent())' not in main_source:
     main_source = main_source.replace('        super.onCreate(state);',
         '        LibraryRoutes.capture(this, getIntent());\n        super.onCreate(state);', 1)

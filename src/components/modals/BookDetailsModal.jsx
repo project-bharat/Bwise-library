@@ -17,7 +17,7 @@ import { lookupEdition, searchBookMetadataPage } from '../../bookMetadata';
 import { isbn13 } from '../../isbn';
 
 // DIALOG 1: EDIT BOOK DETAILS (With Location Dropdown, Default Current_Status='My Collection')
-export default function BookDetailsModal({ books = [], authors = [], people = [], isNew, initial, config, initialEdition, skipInitialLookup, onAddReader, onClose, onSuccess }) {
+export default function BookDetailsModal({ books = [], authors = [], people = [], isNew, initial, config, initialEdition, skipInitialLookup, wishlist, likes, onLike, onWishlist, onAddReader, onClose, onSuccess }) {
   const { t, language: uiLanguage } = useTranslation();
   const [isbn, setIsbn] = useState(initial.isbn || '');
   const [query,setQuery]=useState(initial.isbn || '');
@@ -236,7 +236,7 @@ export default function BookDetailsModal({ books = [], authors = [], people = []
             {original ? original.title+' · '+copyLabel : isNew ? t('legacy.New Book Entry') : t('legacy.Edit Book Details')}
           </h2>
           {canScan && !lockedIsbn && <button type="button" disabled={scanBusy} className="edition-scan entry-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
-          <button type="button" onClick={onClose} className="h-10 w-9 shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
+          <button type="button" onClick={onClose} className="modal-close shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
         </div>
       </header>
       {cameraOpen && <div role="dialog" aria-modal="true" aria-label={t('meta.takePhoto')}
@@ -251,11 +251,11 @@ export default function BookDetailsModal({ books = [], authors = [], people = []
           <i aria-hidden="true" className="fa-solid fa-camera text-xl" /><span className="sr-only">{t('meta.takePhoto')}</span>
         </button>
       </div>}
-      {resultsOpen && <EditionResults books={results} selectLabel={l('Use this edition','ही आवृत्ती निवडा','यह संस्करण चुनें')} onClose={()=>setResultsOpen(false)} onSelect={choose}/>}
+      {resultsOpen && <EditionResults books={results} wishlist={wishlist} likes={likes} onLike={onLike} onWishlist={onWishlist} selectLabel={l('Use this edition','ही आवृत्ती निवडा','यह संस्करण चुनें')} onClose={()=>setResultsOpen(false)} onSelect={choose}/>}
       {showEditionDetails && retrievedEdition && <EditionDetails edition={retrievedEdition} onClose={()=>setShowEditionDetails(false)}/>}
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-xl space-y-3 px-3 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto scroll-pb-6">
+          <div className="mx-auto max-w-xl space-y-2.5 px-3 pt-2 pb-6">
             <section className="edition-card">
               <div className="flex items-end gap-2">
                 <label className="edition-field flex-1">{lockedIsbn?'ISBN':l('ISBN, title or subtitle','ISBN, शीर्षक किंवा उपशीर्षक','ISBN, शीर्षक या उपशीर्षक')}
@@ -362,7 +362,7 @@ export default function BookDetailsModal({ books = [], authors = [], people = []
               {borrowedFromFriend && <div>
                 <div className="flex items-center justify-between gap-2">
                   <label htmlFor="book-lender" className="edition-field">{t('custody.lender')}</label>
-                  <button type="button" className="py-2 text-xs font-bold text-forest" onClick={onAddReader}>+ {t('legacy.Add Reader')}</button>
+                  <button type="button" className="py-2 text-xs font-bold text-forest" onClick={()=>onAddReader(setLender)}>+ {t('legacy.Add Reader')}</button>
                 </div>
                 <select id="book-lender" className="edition-input" required value={lender} onChange={e => setLender(e.target.value)}>
                   <option value="">{t('values.Select reader')}</option>

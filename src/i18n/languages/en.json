@@ -1,4 +1,18 @@
 {
+  "readerPage": {
+    "enableContacts": "Enable contact suggestions",
+    "save": "Save Reader"
+  },
+  "notificationPage": {
+    "permission": "Turn on notifications for reading reminders, overdue loans, and book suggestions.",
+    "enable": "Turn on Notifications",
+    "reminders": "Reading Reminders",
+    "add": "Add reminder",
+    "label": "Reminder label",
+    "time": "Reminder time",
+    "view": "View",
+    "error": "This action could not be completed. Try again."
+  },
   "nav": {
     "primary": "Main navigation",
     "history": "History"
@@ -159,10 +173,14 @@
     "restoreConfirm": "Replace the library on this phone with the Drive backup from {{date}}?",
     "restored": "Library restored from Drive.",
     "working": "Working…",
+    "billingTestOnly": "Use the Google Play internal testing build to test Premium.",
+    "billingPlayInstall": "Install this app from the Google Play internal test track.",
+    "billingProductsMissing": "The selected product or base plan is unavailable. Check the Play product configuration.",
+    "subscription": "Premium subscription",
     "billingUnavailable": "Google Play Billing is unavailable right now.",
     "pending": "Google Play is waiting for payment. Premium unlocks when payment completes.",
     "requiresPro": "An active Premium purchase is required.",
-    "googleSetup": "Google sign-in has not been configured for this build.",
+    "googleSetup": "The Google Web Client ID is missing. Set GOOGLE_WEB_CLIENT_ID in the app build configuration.",
     "reconnect": "Reconnect your Google account to continue.",
     "backupConflict": "Drive already has a different backup. Export this phone’s library first if you need it, then restore from Drive.",
     "noBackup": "No library backup was found in this Google account.",

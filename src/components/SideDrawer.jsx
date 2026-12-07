@@ -13,7 +13,7 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
     return () => { document.body.style.overflow = previous; };
   }, [isOpen]);
   return (
-    <div className={`fixed inset-0 z-50 transition-all duration-300 ${isOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
+    <div className={`fixed inset-0 z-[75] transition-all duration-300 ${isOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
       <div className={`absolute top-0 right-0 w-72 h-full bg-white shadow-2xl transition-transform duration-300 flex flex-col justify-between ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
         <div className="drawer-body">

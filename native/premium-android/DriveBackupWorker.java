@@ -20,7 +20,7 @@ public final class DriveBackupWorker extends Worker {
         BillingClient client = PlayPremium.client(context, (response, items) -> {});
         try {
             PlayPremium.connect(client).get(30, TimeUnit.SECONDS);
-            if (!PlayPremium.active(client).get(30, TimeUnit.SECONDS)) return Result.success();
+            if (PlayPremium.active(context,client).get(30, TimeUnit.SECONDS).isEmpty()) return Result.success();
             if (isStopped() || !prefs.getBoolean("auto", false)) return Result.success();
             DriveBackup.upload(context, account);
             prefs.edit().remove("error").apply();

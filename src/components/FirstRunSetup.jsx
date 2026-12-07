@@ -61,7 +61,7 @@ export default function FirstRunSetup({ step, onChooseLanguage, onPreferences, o
   if (step === 'preferences') {
     const genreOptions=[['Novel','book'],['Folklore & Mythology','landmark'],['Philosophy & Psychology','brain'],['Biography','user'],['Science & Technology','flask'],['History','clock'],['Poetry','feather']];
     const toggle=(value,set)=>set(items=>items.includes(value)?items.filter(item=>item!==value):[...items,value]);
-    return <section className="edition-screen fixed inset-0 z-[90] flex flex-col bg-alabaster">
+    return <section className="edition-screen fixed inset-0 z-[90] flex flex-col bg-white">
       <header className="edition-header p-4"><h1 className="font-black">{l('Your reading preferences','तुमच्या वाचनाच्या आवडी','आपकी पठन प्राथमिकताएँ')}</h1></header>
       <div className="flex-1 overflow-y-auto p-4">
         <h2 className="mb-2 font-bold">{l('Choose genres','प्रकार निवडा','शैलियाँ चुनें')}</h2>
@@ -79,7 +79,7 @@ export default function FirstRunSetup({ step, onChooseLanguage, onPreferences, o
       ['handshake', l('Track lending & borrowing','देवाणघेवाणीची नोंद ठेवा','उधार का हिसाब रखें'), l('Know who has your books, set return dates and reminders.','पुस्तके कोणाकडे आहेत ते पाहा, परताव्याच्या तारखा व स्मरणपत्रे ठेवा.','जानें किताबें किसके पास हैं, वापसी की तारीख और रिमाइंडर तय करें।')],
       ['chart-line', l('Wishlist & reading insights','इच्छासूची आणि वाचनाचा आढावा','इच्छासूची और पठन का विवरण'), l('Save books to buy and track reading goals and history.','घ्यायची पुस्तके जतन करा आणि वाचनाचे उद्दिष्ट व इतिहास पाहा.','खरीदने की किताबें सहेजें और पठन लक्ष्य व इतिहास देखें।')]
     ];
-    return <section className="fixed inset-0 z-[90] guide-screen tour-screen flex flex-col overflow-hidden px-6 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] text-[#183531]">
+    return <section className={`fixed inset-0 z-[90] ${quickStart?'bg-white':'guide-screen tour-screen'} flex flex-col overflow-hidden px-6 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] text-[#183531]`}>
       {quickStart ? <div className="mx-auto flex w-full max-w-md min-h-0 flex-1 flex-col overflow-y-auto guide-center gap-4">
         <h1 className="text-center text-2xl font-black">{l('Get started','सुरुवात करा','शुरू करें')}</h1>
         {[[ 'book',l('Add your first book','पहिले पुस्तक जोडा','पहली किताब जोड़ें')],['restore',l('Import local backup','स्थानिक बॅकअप आयात करा','स्थानीय बैकअप आयात करें')],['drive',l('Restore from Google Drive','Google Drive वरून पुनर्संचयित करा','Google Drive से बहाल करें')],['premium',l('Sign in as Premium user','प्रीमियम वापरकर्ता म्हणून प्रवेश करा','प्रीमियम उपयोगकर्ता के रूप में साइन इन करें')]].map(([action,title])=><button key={action} type="button" onClick={()=>onQuickStart(action)} className={'quick-card quick-'+action}>{action==='premium' ? <i aria-hidden="true"><img src="/premium-launcher.png" className="h-10 w-10 rounded-lg object-contain" alt="" /></i> : <i aria-hidden="true" className={'fa-solid fa-'+({book:'book-medical',restore:'file-import',drive:'cloud-arrow-down',}[action])}/>}<span>{title}</span><span aria-hidden="true">›</span></button>)}

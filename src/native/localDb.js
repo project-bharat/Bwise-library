@@ -444,6 +444,14 @@ async function mutateLocalNow(method, args = []) {
       break;
     }
 
+    case 'initializeReadingReminders':
+      payload.config.readingReminders ??= value;
+      break;
+
+    case 'saveReadingReminders':
+      payload.config.readingReminders = value;
+      break;
+
     case 'saveDiscoveryPreferences':
       payload.config.user_preferences = value;
       break;

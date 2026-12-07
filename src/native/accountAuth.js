@@ -10,7 +10,7 @@ const config = {
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
   appId: import.meta.env.VITE_FIREBASE_APP_ID || ''
 };
-const googleWebClientId = import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID || '';
+const googleWebClientId = (import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID || '').trim();
 
 let auth = null;
 let setupPromise = null;
@@ -45,6 +45,7 @@ export function observeAccount(callback) {
 
 export async function signInWithGoogle() {
   if (Capacitor.isNativePlatform()) {
+    if (!googleWebClientId) throw new Error('Google Web Client ID is missing. Set GOOGLE_WEB_CLIENT_ID in the app build configuration.');
     const result = await GoogleSignIn.signIn();
     if (!result.idToken) throw new Error('Google sign-in did not return an ID token.');
     if (!auth) {

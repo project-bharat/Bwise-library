@@ -61,9 +61,9 @@ export default function AdminConfigModal({ type, config, records = [], onClose, 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-3">
       <div className="bg-white w-full max-w-sm rounded-2xl p-4 shadow-2xl border border-sand/40">
-        <div className="flex justify-between items-center border-b pb-2 mb-3">
-          <h2 className="text-xs font-black uppercase text-forest">{t('legacy.Manage & Add {{type}}', { type: typeLabel })}</h2>
-          <button onClick={onClose}><i className="fa-solid fa-xmark"></i></button>
+        <div className="modal-teal-header -mx-4 -mt-4 mb-3 rounded-t-2xl">
+          <h2 className="text-xs font-black uppercase">{t('legacy.Manage & Add {{type}}', { type: typeLabel })}</h2>
+          <button type="button" onClick={onClose} aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark"></i></button>
         </div>
         <div className="mb-3 max-h-36 overflow-y-auto space-y-1">
           <p className="text-[9px] font-black uppercase tracking-wide text-stone-500">{t('legacy.Existing options')}</p>

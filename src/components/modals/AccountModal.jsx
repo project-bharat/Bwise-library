@@ -21,9 +21,9 @@ export default function AccountModal({ configured, setupReason, user, onClose, o
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3">
       <div className="bg-white w-full max-w-sm rounded-2xl p-4 shadow-2xl border border-sand/40">
-        <div className="flex justify-between items-center border-b border-sand/40 pb-2 mb-3">
-          <h2 className="text-sm font-black uppercase text-forest">{t('legacy.Google Account')}</h2>
-          <button onClick={onClose} className="text-stone-500 p-1" title={t('legacy.Close')}>
+        <div className="modal-teal-header -mx-4 -mt-4 mb-3 rounded-t-2xl">
+          <h2 className="text-sm font-black uppercase">{t('legacy.Google Account')}</h2>
+          <button onClick={onClose} type="button" title={t('legacy.Close')}>
             <i className="fa-solid fa-xmark"></i>
           </button>
         </div>
@@ -33,7 +33,7 @@ export default function AccountModal({ configured, setupReason, user, onClose, o
             {setupReason === 'firebase'
               ? t('legacy.Firebase configuration is missing.')
               : setupReason === 'client'
-                ? t('legacy.Google web client ID is missing.')
+                ? t('premium.googleSetup')
                 : t('legacy.Google sign-in could not be initialized.')}
           </p>
         ) : user ? (

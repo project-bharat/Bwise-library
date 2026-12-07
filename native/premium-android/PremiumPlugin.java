@@ -30,6 +30,7 @@ public final class PremiumPlugin extends Plugin {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Map<String, BillingFlowParams.ProductDetailsParams> offers = new ConcurrentHashMap<>();
     private BillingClient billing;
+    private volatile String activePlan = "";
     private CompletableFuture<Void> connection;
     private PluginCall pendingPurchase;
     private PluginCall pendingAuthorization;
@@ -72,13 +73,20 @@ public final class PremiumPlugin extends Plugin {
     }
 
     private CompletableFuture<Boolean> active() {
-        return timed(ready().thenCompose(ignored -> PlayPremium.active(billing)));
+        if (!PlayPremium.setupError(getContext()).isEmpty()) {
+            activePlan = "";
+            return CompletableFuture.completedFuture(false);
+        }
+        return timed(ready().thenCompose(ignored -> PlayPremium.active(getContext(),billing))).thenApply(plan -> {
+            activePlan = plan;
+            return !plan.isEmpty();
+        });
     }
 
     private JSObject state(boolean pro) {
         updateLauncherIcon(pro);
         var settings = DriveBackup.prefs(getContext());
-        return new JSObject().put("pro", pro).put("account", settings.getString("account", ""))
+        return new JSObject().put("pro", pro).put("plan", pro ? activePlan : "").put("billingSetup",PlayPremium.setupError(getContext())).put("account", settings.getString("account", ""))
             .put("name", settings.getString("name", "")).put("photo", settings.getString("photo", ""))
             .put("auto", settings.getBoolean("auto", false)).put("synced", settings.getLong("synced", 0))
             .put("error", settings.getString("error", ""));
@@ -115,8 +123,10 @@ public final class PremiumPlugin extends Plugin {
     }
 
     @PluginMethod public void products(PluginCall call) {
-        timed(ready().thenCompose(ignored -> PlayPremium.details(billing, BillingClient.ProductType.SUBS, PlayPremium.SUBSCRIPTION)
-            .thenCombine(PlayPremium.details(billing, BillingClient.ProductType.INAPP, PlayPremium.LIFETIME),
+        String setup = PlayPremium.setupError(getContext());
+        if (!setup.isEmpty()) { call.reject(setup); return; }
+        timed(ready().thenCompose(ignored -> PlayPremium.details(billing, BillingClient.ProductType.SUBS, getContext().getString(R.string.play_subscription_id))
+            .thenCombine(PlayPremium.details(billing, BillingClient.ProductType.INAPP, getContext().getString(R.string.play_lifetime_id)),
                 (subscriptions, lifetime) -> {
                     JSObject products = new JSObject();
                     offers.clear();
@@ -124,13 +134,15 @@ public final class PremiumPlugin extends Plugin {
                         var subscriptionOffers = details.getSubscriptionOfferDetails();
                         if (subscriptionOffers == null) continue;
                         for (var offer : subscriptionOffers) {
-                            String key = offer.getBasePlanId();
-                            if (offer.getOfferId() != null || (!key.equals(PlayPremium.MONTHLY) && !key.equals(PlayPremium.YEARLY))) continue;
+                            String base = offer.getBasePlanId();
+                            String key = base.equals(getContext().getString(R.string.play_monthly_id)) ? "monthly" :
+                                base.equals(getContext().getString(R.string.play_yearly_id)) ? "yearly" : "";
+                            if (offer.getOfferId() != null || key.isEmpty()) continue;
                             var prices = offer.getPricingPhases().getPricingPhaseList();
                             if (prices.size() != 1) continue;
                             var price = prices.get(0);
                             if (price.getRecurrenceMode() != ProductDetails.RecurrenceMode.INFINITE_RECURRING
-                                || !(key.equals(PlayPremium.MONTHLY) ? "P1M" : "P1Y").equals(price.getBillingPeriod())) continue;
+                                || !(key.equals("monthly") ? "P1M" : "P1Y").equals(price.getBillingPeriod())) continue;
                             offers.put(key, BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details)
                                 .setOfferToken(offer.getOfferToken()).build());
                             products.put(key, new JSObject().put("price", price.getFormattedPrice())
@@ -153,6 +165,8 @@ public final class PremiumPlugin extends Plugin {
     }
 
     @PluginMethod public void buy(PluginCall call) {
+        String setup = PlayPremium.setupError(getContext());
+        if (!setup.isEmpty()) { call.reject(setup); return; }
         getActivity().runOnUiThread(() -> {
             var offer = offers.get(call.getString("plan", ""));
             if (pendingPurchase != null || offer == null || !billing.isReady()) {
@@ -179,7 +193,7 @@ public final class PremiumPlugin extends Plugin {
         } else if (!PlayPremium.ok(response)) {
             call.reject("billingUnavailable");
         } else if (purchases != null && purchases.stream().anyMatch(p -> p.getPurchaseState() == Purchase.PurchaseState.PENDING)
-            && purchases.stream().noneMatch(PlayPremium::entitled)) {
+            && purchases.stream().noneMatch(purchase -> PlayPremium.entitled(getContext(),purchase))) {
             call.reject("pending");
         } else {
             status(call);
@@ -187,6 +201,7 @@ public final class PremiumPlugin extends Plugin {
     }
 
     @PluginMethod public void link(PluginCall call) {
+        if (getContext().getString(R.string.default_web_client_id).trim().isEmpty()) { call.reject("googleSetup"); return; }
         active().whenComplete((pro, failure) -> {
             if (failure != null || !pro) {
                 call.reject(failure != null ? "billingUnavailable" : "requiresPro");
@@ -269,6 +284,7 @@ public final class PremiumPlugin extends Plugin {
     private interface CloudAction { void run(String account) throws Exception; }
 
     private void withCloud(PluginCall call, CloudAction action) {
+        if (getContext().getString(R.string.default_web_client_id).trim().isEmpty()) { call.reject("googleSetup"); return; }
         active().whenComplete((pro, failure) -> {
             if (failure != null || !pro) {
                 call.reject(failure != null ? "billingUnavailable" : "requiresPro");

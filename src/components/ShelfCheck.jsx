@@ -8,8 +8,7 @@ import { isbn13 } from '../isbn';
 
 
 const fold = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
-const button = 'rounded-xl px-4 py-2.5 font-bold disabled:opacity-50';
-export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, onlineQuery, wishlist, onWishlist, scanRequest, onScanRequestHandled }) {
+export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, onlineQuery, wishlist, onWishlist, likes, onLike, scanRequest, onScanRequestHandled }) {
   const { t, language } = useTranslation();
   const l=(en,mr,hi)=>language==='mr'?mr:language==='hi'?hi:en;
   const [searchField,setSearchField]=useState('title');
@@ -85,7 +84,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, online
     <div>
       <div className="flex items-stretch gap-2">
         <form className="flex min-w-0 flex-1 items-center rounded-xl border border-slate-300 bg-white px-3 focus-within:border-teal-700" onSubmit={e=>{e.preventDefault();check(input,false,advanced?searchField:'');}}>
-          <input className="min-w-0 flex-1 py-3 !outline-none" aria-label={t('shelf.search')} placeholder={l('ISBN, title or author','ISBN, शीर्षक किंवा लेखक','ISBN, शीर्षक या लेखक')} value={input} onChange={e=>{searchId.current++;setInput(e.target.value);setQuery('');setError('');setOnline({status:'',books:[]});setHasMore(false);setMoreBusy(false);}}/>
+          <input className="min-w-0 flex-1 py-3 !outline-none" aria-label={t('shelf.search')} placeholder={l('Search your library or online by ISBN, title, or author','ISBN, शीर्षक किंवा लेखकाने ग्रंथालयात किंवा ऑनलाइन शोधा','ISBN, शीर्षक या लेखक से लाइब्रेरी में या ऑनलाइन खोजें')} value={input} onChange={e=>{searchId.current++;setInput(e.target.value);setQuery('');setError('');setOnline({status:'',books:[]});setHasMore(false);setMoreBusy(false);}}/>
           <button disabled={!input.trim()} className="p-2" aria-label={t('shelf.search')}><i className="fa-solid fa-magnifying-glass"/></button>
         </form>
         {canScan&&<button type="button" disabled={scanning} onClick={()=>scan()} className="w-12 rounded-xl bg-forest text-white" aria-label={t('shelf.scan')}><i className="fa-solid fa-barcode"/></button>}
@@ -97,12 +96,12 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, online
     {error&&<p role="alert" className="rounded-xl bg-rose-50 p-3">{t('shelf.'+error)}</p>}
     {query&&<section className="space-y-2"><h2 className="font-black">{l('In your library','तुमच्या ग्रंथालयात','आपकी लाइब्रेरी में')} ({local.length})</h2>
       {!local.length&&<p className="text-sm text-slate-500">{t('shelf.noCopies')}</p>}
-      {local.map(book=><article key={book.id} className="flex items-center gap-2 rounded-xl bg-white p-3"><button type="button" className="min-w-0 flex-1 text-left" onClick={()=>onOpen(book,query)}><b>{book.title}</b><p className="text-sm">{book.author}</p><p className="text-xs text-slate-500">{[displayValue(book.location),displayValue(book.currentStatus),book.person].filter(Boolean).join(' · ')}</p></button><button type="button" className={pill} onClick={()=>add(book)}>{t('shelf.copy')}</button></article>)}
+      {local.map(book=><article key={book.id} className="flex items-center gap-2 rounded-xl bg-white p-3"><img alt="" src={book.coverData||'/brand-white.png'} className={'h-16 w-11 shrink-0 rounded-md '+(book.coverData?'object-cover':'bg-teal-800 p-2 object-contain')}/><button type="button" className="min-w-0 flex-1 text-left" onClick={()=>onOpen(book,query)}><b>{book.title}</b><p className="text-sm">{book.author}</p><p className="text-xs text-slate-500">{[displayValue(book.location),displayValue(book.currentStatus),book.person].filter(Boolean).join(' · ')}</p></button><button type="button" className={pill} onClick={()=>add(book)}>{t('shelf.copy')}</button></article>)}
     </section>}
     {online.status&&<p role="status" className="rounded-xl bg-teal-50 p-3 text-sm font-bold">{online.status==='loading'?<><i className="fa-solid fa-spinner fa-spin mr-2"/>{l('Searching for book data...','पुस्तकाची माहिती शोधत आहे...','पुस्तक की जानकारी खोज रहे हैं...')}</>:t('meta.'+online.status)}</p>}
     {online.books.length>0&&<section><h2 className="font-bold">{l('Found online','ऑनलाइन सापडले','ऑनलाइन मिले')}</h2>
-      <EditionResults key={query+searchField} books={online.books} inventory={inventory} wishlist={wishlist} onWishlist={onWishlist} onSelect={add} selectLabel={l('+ Add to My Library','+ ग्रंथालयात जोडा','+ लाइब्रेरी में जोड़ें')}/>
-      {hasMore&&<button type="button" disabled={moreBusy} onClick={loadMore} className={button+' w-full bg-teal-100'}>{moreBusy?l('Loading...','लोड होत आहे...','लोड हो रहा है...'):l('Load More','आणखी पहा','और देखें')}</button>}
+      <EditionResults key={query+searchField} books={online.books} inventory={inventory} wishlist={wishlist} onWishlist={onWishlist} likes={likes} onLike={onLike} onSelect={add} selectLabel={l('Add to collection','संग्रहात जोडा','संग्रह में जोड़ें')}/>
+      {hasMore&&<button type="button" disabled={moreBusy} onClick={loadMore} className="ml-auto block min-h-11 pt-3 font-bold text-teal-800 hover:underline disabled:opacity-50">{moreBusy?l('Loading...','लोड होत आहे...','लोड हो रहा है...'):l('Load More','आणखी पहा','और देखें')}</button>}
     </section>}
   </section>;
 }

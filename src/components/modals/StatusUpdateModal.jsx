@@ -123,9 +123,9 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center pt-[var(--safe-top)]">
       <div className="permissions-sheet bg-white w-full max-w-lg rounded-t-3xl px-5 pt-5 pb-[calc(1.25rem+var(--safe-bottom))] shadow-2xl max-h-[94dvh] overflow-y-auto">
-        <div className="-mx-5 -mt-5 flex items-center justify-between gap-3 bg-teal-100 px-5 py-4 mb-4">
-          <div className="min-w-0"><h2 className="text-lg font-black text-forest">{t('legacy.Update Status & Journey')}</h2></div>
-          <button onClick={onClose} className="text-stone-400 hover:text-stone-700 p-1" title={`${t('legacy.Close')} (Esc)`}><i className="fa-solid fa-xmark text-sm"></i></button>
+        <div className="modal-teal-header -mx-5 -mt-5 mb-4 rounded-t-3xl">
+          <div className="min-w-0"><h2 className="text-lg font-black">{t('legacy.Update Status & Journey')}</h2></div>
+          <button onClick={onClose} type="button" title={`${t('legacy.Close')} (Esc)`}><i className="fa-solid fa-xmark text-sm"></i></button>
         </div>
 
         {/* Read-Only Book Identity Card (Title, Author, In-Date, Price Not Editable Here) */}
@@ -201,7 +201,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
               </select>
             </div>
             <div>
-              <div className="flex items-center justify-between gap-1 pb-2"><label className="text-[10px] font-bold uppercase text-stone-500">{t('legacy.Borrower Person')}</label><button type="button" onClick={onAddReader} className="text-[10px] font-bold text-forest bg-sand/40 rounded px-1.5 py-0.5 whitespace-nowrap"><i className="fa-solid fa-plus mr-1"></i>{t('legacy.Add Reader')}</button></div>
+              <div className="flex items-center justify-between gap-1 pb-2"><label className="text-[10px] font-bold uppercase text-stone-500">{t('legacy.Borrower Person')}</label><button type="button" onClick={()=>onAddReader(name=>{setPerson(name);setLocation('To Person');setCurrentStatus('LENT');setPersonStatus('Holding');})} className="text-[10px] font-bold text-forest bg-sand/40 rounded px-1.5 py-0.5 whitespace-nowrap"><i className="fa-solid fa-plus mr-1"></i>{t('legacy.Add Reader')}</button></div>
               <select
                 value={person}
                 disabled={currentStatus === 'RETURNED'}

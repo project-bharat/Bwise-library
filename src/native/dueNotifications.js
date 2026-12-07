@@ -151,24 +151,42 @@ export async function scheduleDueDateNotifications(payload) {
 }
 
 const MORNING_ID = 1499999999;
-export async function scheduleMorningReminder(enabled) {
-  if (!Capacitor.isNativePlatform()) return;
-  const pending = (await LocalNotifications.getPending()).notifications.find(n => n.id === MORNING_ID);
-  const permission = await LocalNotifications.checkPermissions();
-  if (!enabled || permission.display !== 'granted') {
-    if (pending) await LocalNotifications.cancel({ notifications: [{ id: MORNING_ID }] });
-    return;
-  }
-  // Android calendar triggers use the device timezone. 03:30 UTC is 09:00 in India.
+const READING_BASE = 1499999000;
+let reminderQueue = Promise.resolve();
+
+export function legacyReadingReminder(enabled) {
   const morning = new Date();
-  morning.setUTCHours(3, 30, 0, 0);
-  if (morning <= new Date()) morning.setUTCDate(morning.getUTCDate() + 1);
-  const on = { hour: morning.getHours(), minute: morning.getMinutes(), second: 0 };
-  const title = t('setup.morningTitle');
-  const body = t('setup.morningBody');
-  if (pending?.title === title && pending.body === body && pending.schedule?.on?.hour === on.hour && pending.schedule?.on?.minute === on.minute) return;
-  await LocalNotifications.schedule({ notifications: [{
-    id: MORNING_ID, title, body, schedule: { on }, smallIcon: 'ic_stat_bwise', iconColor: '#183531',
-    extra: { destination: 'currently-reading' }
-  }] });
+  morning.setUTCHours(3,30,0,0);
+  const time = [morning.getHours(),morning.getMinutes()].map(value=>String(value).padStart(2,'0')).join(':');
+  return { id:MORNING_ID, time, label:'', enabled };
+}
+
+export function reconcileReadingReminders(reminders) {
+  async function reconcile() {
+    if (Capacitor.getPlatform() !== 'android') return;
+    const granted = (await LocalNotifications.checkPermissions()).display === 'granted';
+    const pending = (await LocalNotifications.getPending()).notifications.filter(item=>item.id>=READING_BASE && item.id<=MORNING_ID);
+    const schedule = reminders.filter(item=>granted && item.enabled).map(item=>{
+      const [hour,minute] = item.time.split(':').map(Number);
+      return { id:item.id,title:item.label || t('setup.morningTitle'),body:t('setup.morningBody'),
+        schedule:{on:{hour,minute,second:0}},smallIcon:'ic_stat_bwise',iconColor:'#183531',extra:{destination:'currently-reading'} };
+    });
+    const changed = entry => {
+      const next = schedule.find(item=>item.id===entry.id);
+      return !next || next.title!==entry.title || next.body!==entry.body ||
+        next.schedule.on.hour!==entry.schedule?.on?.hour || next.schedule.on.minute!==entry.schedule?.on?.minute;
+    };
+    const cancel = pending.filter(changed);
+    if (cancel.length) await LocalNotifications.cancel({notifications:cancel.map(({id})=>({id}))});
+    const add = schedule.filter(item=>!pending.some(entry=>entry.id===item.id && !changed(entry)));
+    if (add.length) await LocalNotifications.schedule({notifications:add});
+  }
+  reminderQueue = reminderQueue.catch(()=>{}).then(reconcile);
+  return reminderQueue;
+}
+
+export function nextReadingReminderId(reminders) {
+  let id=READING_BASE;
+  while(reminders.some(item=>item.id===id)) id++;
+  return id<MORNING_ID ? id : null;
 }

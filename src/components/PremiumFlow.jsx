@@ -9,7 +9,7 @@ import { isNative } from '../native/storage';
 const preview = { monthly: '₹29', yearly: '₹265', lifetime: '₹2,049' };
 const primary = 'min-h-12 w-full rounded-xl bg-forest px-4 py-2 text-sm font-black text-white disabled:opacity-45';
 const secondary = 'min-h-11 rounded-xl border border-forest/20 px-4 py-2 text-sm font-bold text-forest disabled:opacity-45';
-const knownErrors = new Set(['billingUnavailable', 'pending', 'requiresPro', 'googleSetup', 'reconnect',
+const knownErrors = new Set(['billingTestOnly','billingPlayInstall','billingProductsMissing','billingUnavailable', 'pending', 'requiresPro', 'googleSetup', 'reconnect',
   'backupConflict', 'noBackup', 'tooLarge', 'invalidBackup', 'driveUnavailable']);
 
 export default function PremiumFlow({ screen, onScreen, onRestored, state, onState }) {
@@ -55,6 +55,16 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
     }
   };
 
+  function cloudAction(action) {
+    return run(async () => {
+      if (!state.account) onState(await libraryPremium.link());
+      if (action === 'backup') {
+        onState(await libraryPremium.backupNow());
+        setMessage('backupDone');
+      } else setRestore(await libraryPremium.cloudBackup());
+    });
+  }
+
   const close = () => {
     setMessage('');
     setRestore(null);
@@ -82,7 +92,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
     ? t(plan === 'lifetime' ? 'premium.once' : 'premium.renews', {
       price: selected.price, period: t(plan === 'monthly' ? 'premium.perMonth' : 'premium.perYear'),
     })
-    : t('premium.unavailable');
+    : t('premium.'+(state.billingSetup || 'unavailable'));
   const yearly = products.yearly;
   const monthly = products.monthly;
   const bestValue = yearly && monthly
@@ -117,11 +127,9 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
                 <p className="text-sm text-stone-600">{state.synced
                   ? t('premium.lastSync', { date: formatLocaleDate(state.synced, { dateStyle: 'medium', timeStyle: 'short' }, language) })
                   : t('premium.neverSynced')}</p>
-                <button type="button" className={primary} disabled={busy} onClick={() => run(async () => {
-                  onState(await libraryPremium.backupNow()); setMessage('backupDone');
-                })}>{t('premium.backupNow')}</button>
+                <button type="button" className={primary} disabled={busy} onClick={()=>cloudAction('backup')}>{t('premium.backupNow')}</button>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className={secondary} disabled={busy} onClick={() => run(async () => setRestore(await libraryPremium.cloudBackup()))}>{t('premium.restore')}</button>
+                  <button type="button" className={secondary} disabled={busy} onClick={()=>cloudAction('restore')}>{t('premium.restore')}</button>
                   <button type="button" className={secondary} disabled={busy} onClick={() => run(async () => {
                     await libraryPremium.unlink();
                     onState({ pro: true, account: '', auto: false, synced: 0 });
@@ -132,8 +140,13 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
                 </div>
               </div>
             ) : (
-              <button type="button" className={primary} disabled={busy} onClick={() => run(async () => onState(await libraryPremium.link()))}>{t('premium.connect')}</button>
+              <div className="space-y-2">
+                <button type="button" className={primary} disabled={busy} onClick={() => run(async () => onState(await libraryPremium.link()))}>{t('premium.connect')}</button>
+                <button type="button" className={secondary} disabled={busy} onClick={()=>cloudAction('backup')}>{t('premium.backupNow')}</button>
+                <button type="button" className={secondary} disabled={busy} onClick={()=>cloudAction('restore')}>{t('premium.restore')}</button>
+              </div>
             )}
+            {state.pro && state.plan && <p className="font-bold">{t('premium.'+state.plan)}</p>}
             {restore && (
               <div className="space-y-2 rounded-2xl border border-ochre/40 bg-white p-4">
                 <p className="text-sm font-bold text-forest">{t('premium.restoreConfirm', {
@@ -207,7 +220,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
               if (!isNative()) throw new Error('billingUnavailable');
               const offers = await libraryPremium.products();
               setProducts(offers);
-              if (!offers[plan]) throw new Error('billingUnavailable');
+              if (!offers[plan]) throw new Error('billingProductsMissing');
             }
             const next = state.pro ? state : await libraryPremium.buy({ plan });
             onState(next);
@@ -220,7 +233,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
               const next = await libraryPremium.status();
               onState(next);
               if (next.pro) onScreen('cloud');
-              else setMessage('noPurchase');
+              else setMessage(next.billingSetup || 'noPurchase');
             })}>{t('premium.restorePurchase')}</button>
           )}
         </footer>

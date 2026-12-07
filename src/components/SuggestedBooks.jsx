@@ -15,12 +15,12 @@ function readCache() {
   try { return JSON.parse(localStorage.getItem(CACHE)) || {}; } catch { return {}; }
 }
 
-export default function SuggestedBooks({ host, data, onUpdated, onLibrary, onWishlist }) {
+export default function SuggestedBooks({ host, onFeed, data, onUpdated, onLibrary, onWishlist }) {
   const { language, t } = useTranslation();
   const l = (en,mr,hi) => language === 'mr' ? mr : language === 'hi' ? hi : en;
   const likes=data.config?.suggestionLikes || [];
   const profile = buildTasteProfile(data.books, data.readingCompletions || [], data.wishlist, language,data.config?.user_preferences,likes);
-  const signature = JSON.stringify({profile,owned:[...data.books,...data.wishlist,...likes].map(suggestionId).sort(),history:data.readingCompletions});
+  const signature = JSON.stringify({profile,owned:[...data.books,...data.wishlist,...likes].map(suggestionId).sort(),stages:data.books.map(book=>[book.id,book.readingStatus]),history:data.readingCompletions});
   const [batch,setBatch] = useState([]);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
@@ -82,6 +82,7 @@ export default function SuggestedBooks({ host, data, onUpdated, onLibrary, onWis
     (added.current.has(suggestionId(b)) || !data.wishlist.some(x=>sameEdition(x,b))));
   useEffect(()=>{
     const candidates=visible.filter(book=>!likes.some(liked=>sameEdition(book,liked))&&!data.wishlist.some(item=>sameEdition(book,item)));
+    onFeed(candidates);
     if(!busy) prepareSuggestionNotification(candidates,language).catch(()=>{});
   },[batch,signature,busy,language]);
   async function like(book) {

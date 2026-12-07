@@ -286,3 +286,17 @@ button.journey-status { background: linear-gradient(110deg,#16453d,#287767); bor
 .suggestion-actions {position:absolute;left:80px;right:8px;bottom:8px;display:flex;justify-content:flex-end;gap:4px}
 .suggestion-actions button {border-radius:8px;background:#d8f3ec;color:#183531;padding:4px 7px;font-size:12px;font-weight:700}
 .suggestion-actions button[aria-pressed=true] {background:#ffdde5;color:#852444}
+
+.device-page {position:fixed;inset:0;display:flex;flex-direction:column;background:#f4f9f7;color:#183531}
+.page-header-action {display:grid;place-items:center;min-height:42px;min-width:34px}
+.notification-page {animation:notification-in .2s ease-out both}
+.notification-exit {animation:notification-in .2s ease-in reverse both}
+@keyframes notification-in {from{transform:translateX(100%)}to{transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.notification-page{animation:none}}
+.edition-details-dialog {position:fixed;inset:auto 0 0;width:100%;margin:0 auto;max-width:32rem;max-height:92dvh;padding:0;background:transparent;border:0;overscroll-behavior:contain}
+.edition-details-dialog::backdrop {background:#10262496;backdrop-filter:blur(4px)}
+html:has(.edition-details-dialog[open]) {overflow:hidden}
+.edition-details-dialog > section {overscroll-behavior:contain}
+#book-entry-title ~ button {flex-shrink:0}
+#root:has(#book-entry-title) .edition-card {padding:12px;gap:9px}
+.modal-close {width:38px;height:38px;border-radius:50%;background:#ffffff24;color:white}

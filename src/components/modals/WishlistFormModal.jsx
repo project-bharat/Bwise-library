@@ -135,7 +135,7 @@ export default function WishlistFormModal({ authors = [], isNew, initial, config
             {isNew ? t('legacy.Add Book to Wishlist') : t('legacy.Edit Wishlist Item')}
           </h2>
           {canScan && <button type="button" disabled={scanning} className="edition-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
-          <button type="button" onClick={onClose} className="h-10 w-8 shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
+          <button type="button" onClick={onClose} className="modal-close shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
         </header>
         {showEditionDetails && edition && <EditionDetails edition={edition} onClose={()=>setShowEditionDetails(false)}/>}
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
