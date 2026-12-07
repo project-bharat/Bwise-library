@@ -6,6 +6,7 @@ import { libraryPremium } from '../native/premium';
 import { restoreCloudLibrary } from '../native/localDb';
 import { isNative } from '../native/storage';
 
+const googleConfigured = Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID?.trim());
 const preview = { monthly: '₹29', yearly: '₹265', lifetime: '₹2,049' };
 const primary = 'min-h-12 w-full rounded-xl bg-forest px-4 py-2 text-sm font-black text-white disabled:opacity-45';
 const secondary = 'min-h-11 rounded-xl border border-forest/20 px-4 py-2 text-sm font-bold text-forest disabled:opacity-45';
@@ -57,6 +58,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
 
   function cloudAction(action) {
     return run(async () => {
+      if (!googleConfigured) throw new Error('googleSetup');
       if (!state.account) onState(await libraryPremium.link());
       if (action === 'backup') {
         onState(await libraryPremium.backupNow());
@@ -114,6 +116,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
         {cloud ? (
           <>
             <ul className="space-y-3 rounded-2xl bg-white p-4 text-sm">{['featureData', 'featureAuto', 'featureRestore'].map(key => <li key={key} className="flex gap-3"><i className="fa-solid fa-check text-forest" />{t('premium.' + key)}</li>)}</ul>
+            {!googleConfigured && <p role="status" className="rounded-xl bg-white p-3 text-sm font-bold">{t('premium.googleSetup')}</p>}
             {!state.pro ? (
               <button type="button" className={primary} onClick={() => onScreen('plans')}>{t('year.connectPro')}</button>
             ) : state.account ? (

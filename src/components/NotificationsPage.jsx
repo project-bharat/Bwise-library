@@ -54,7 +54,7 @@ export default function NotificationsPage({ reminders, onSave, due, suggestions,
   const cover=book=><img alt="" src={book.coverData||'/brand-white.png'} className={'h-16 w-11 shrink-0 rounded-md '+(book.coverData?'object-cover':'bg-teal-800 p-2 object-contain')}/>;
   return <section className={'device-page z-[70] notification-page '+(closing?'notification-exit':'')} aria-labelledby="notifications-title">
     <header className="edition-header flex items-center gap-2 px-3 pb-2 pt-[calc(var(--safe-top)+.5rem)]">
-      <button type="button" className="page-header-action" onClick={()=>setClosing(true)} aria-label={t('ui.back')}>←</button>
+      <button type="button" className="page-header-action" onClick={()=>setClosing(true)} aria-label={t('common.back')}>←</button>
       <h1 id="notifications-title" className="text-lg font-black">{t('legacy.Notifications')}</h1>
     </header>
     <div className="mx-auto w-full max-w-lg flex-1 space-y-4 overflow-y-auto p-4 pb-[calc(1rem+var(--safe-bottom))]">
@@ -69,7 +69,7 @@ export default function NotificationsPage({ reminders, onSave, due, suggestions,
           <label className="edition-field">{t('notificationPage.label')}<input maxLength={80} value={editing.label} onChange={event=>setEditing({...editing,label:event.target.value})}/></label>
           <label className="edition-field">{t('notificationPage.time')}<input required type="time" value={editing.time} onChange={event=>setEditing({...editing,time:event.target.value})}/></label>
           <div className="flex flex-wrap gap-2"><button className="edition-submit px-4" disabled={busy}>{t('meta.save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('meta.cancel')}</button>
-            {reminders.some(r=>r.id===editing.id)&&<button type="button" disabled={busy} onClick={()=>save(reminders.filter(r=>r.id!==editing.id))}>{t('legacy.Delete')}</button>}</div>
+            {reminders.some(r=>r.id===editing.id)&&<button type="button" disabled={busy} onClick={()=>save(reminders.filter(r=>r.id!==editing.id))}>{t('common.delete')}</button>}</div>
         </form>}
       </section>
       {due.map(({book,dueLabel})=><article key={book.id} className="flex gap-3 rounded-xl bg-white p-3">{cover(book)}<div className="min-w-0 flex-1"><strong>{book.title}</strong><p className="text-sm">{book.person} · {dueLabel}</p><div className="mt-1 flex gap-3 text-sm font-bold"><button type="button" onClick={()=>onBook(book)}>{t('notificationPage.view')}</button><button type="button" onClick={()=>onRemind(book)}><i className="fa-brands fa-whatsapp mr-1"/>{t('legacy.Remind')}</button></div></div></article>)}

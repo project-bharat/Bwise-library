@@ -357,7 +357,11 @@ export default function App() {
     })();
     return () => { active = false; };
   }, [premiumQuickStart, accountUser]);
-  const handleGoogleSignIn = async () => { const result = await signInWithGoogle(); setAccountUser(result.user); };
+  const handleGoogleSignIn = async () => {
+    const result = await signInWithGoogle();
+    setAccountUser(result.user);
+    if (isNative() && !premiumQuickStart) libraryPremium.status().then(setPremiumState).catch(error=>console.warn('[premium]',error));
+  };
   const handleGoogleSignOut = async () => { await signOutAccount(); setAccountUser(null); };
 
   // Contextual KPIs Tailored for Each Screen

@@ -51,7 +51,7 @@ export default function PersonFormModal({ isNew, initial, onClose, onSuccess, on
   }
   return <section className="device-page z-[60]" aria-labelledby="reader-title">
     <header className="edition-header flex items-center gap-2 px-3 pb-2 pt-[calc(var(--safe-top)+.5rem)]">
-      <button type="button" className="page-header-action" aria-label={t('ui.back')} onClick={onClose}>←</button>
+      <button type="button" className="page-header-action" aria-label={t('common.back')} onClick={onClose}>←</button>
       <h1 id="reader-title" className="flex-1 font-black">{t(isNew?'legacy.Add Reader Profile':'legacy.Edit Reader Profile')}</h1>
       <button type="button" className="page-header-action" aria-label={t('premium.cloud')} onClick={onBackup}><i className="fa-solid fa-cloud-arrow-up"/></button>
       <button type="button" className="page-header-action" aria-label={t('legacy.Notifications')} onClick={onNotifications}><i className="fa-regular fa-bell"/></button>

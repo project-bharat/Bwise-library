@@ -69,12 +69,14 @@ jobs:
           python scripts/android-post-setup.py ${{ github.run_number }} "1.0.${{ github.run_number }}"
 
       - name: Build debug APK
+        if: ${{ !inputs.play_internal_test }}
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
       - name: Name the debug APK
+        if: ${{ !inputs.play_internal_test }}
         run: |
           BUILD_NUMBER="${{ github.run_number }}"
           APP_TITLE="B-wise Library"
@@ -82,6 +84,7 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
 
       - name: Upload named APK
+        if: ${{ !inputs.play_internal_test }}
         uses: actions/upload-artifact@v4
         with:
           name: B-wise Library - Build ${{ github.run_number }} - Debug APK
@@ -106,6 +109,7 @@ jobs:
           keystore=$(mktemp)
           trap 'rm -f "$keystore"' EXIT
           printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          chmod +x gradlew
           ./gradlew bundleRelease --no-daemon
           bundle=app/build/outputs/bundle/release/app-release.aab
           jarsigner -keystore "$keystore" -storepass:env UPLOAD_STORE_PASSWORD -keypass:env UPLOAD_KEY_PASSWORD "$bundle" "$UPLOAD_KEY_ALIAS"
