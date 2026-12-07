@@ -3,25 +3,37 @@ import { isbn13 } from './isbn.js';
 const fold = value => String(value || '').normalize('NFKC').trim().toLocaleLowerCase();
 const byTitle = book => fold(book.title) + '|' + fold(book.author);
 export const suggestionId = book => isbn13(book.isbn) || book.lookupId || byTitle(book);
-export const sameEdition = (a, b) => suggestionId(a) === suggestionId(b) || byTitle(a) === byTitle(b);
+export function sameEdition(a,b) {
+  const left=isbn13(a.isbn), right=isbn13(b.isbn);
+  if(left && right) return left===right;
+  return suggestionId(a)===suggestionId(b) || (byTitle(a)===byTitle(b) && (!a.language || !b.language || a.language===b.language));
+}
 
-export function buildTasteProfile(books, history, wishlist, locale) {
+export function buildTasteProfile(books, history, wishlist, locale, preferences = {}, likes = []) {
   const catalog = [...books, ...wishlist];
   const byId = new Map(books.map(book => [String(book.id), book]));
-  const records = [...catalog, ...history.map(entry => byId.get(String(entry.bookId))).filter(Boolean)];
+  const engaged=books.filter(book=>['READING','FINISHED','DONE'].includes(book.readingStatus));
+  const records = [...catalog,...engaged, ...history.map(entry => byId.get(String(entry.bookId))).filter(Boolean)];
   const frequent = field => {
     const counts = new Map();
     for (const book of records) {
       const value = book[field]?.trim();
       if (value) counts.set(value, (counts.get(value) || 0) + 1);
     }
+    for (const book of likes) {
+      const value=book[field];
+      if(value) counts.set(value,(counts.get(value)||0)+5);
+    }
+    const seeds=field==='category'?preferences.genres:field==='language'?preferences.languages:[];
+    for(const value of seeds || []) counts.set(value,(counts.get(value)||0)+(catalog.length<3?3:1));
     return [...counts.keys()].sort((a,b) => counts.get(b)-counts.get(a) || a.localeCompare(b));
   };
   const popular = new Set(catalog.map(byTitle)).size < 3;
-  const genres = popular ? [] : frequent('category');
-  return { popular, primaryGenre: genres[0] || '', secondaryGenre: genres[1] || '',
-    topAuthor: popular ? '' : frequent('author')[0] || '',
-    preferredLanguage: (!popular && frequent('language')[0]) || ({mr:'Marathi',hi:'Hindi',en:'English'}[locale]) };
+  const personalized=!popular || likes.length || preferences.genres?.length || preferences.languages?.length;
+  const genres = personalized ? frequent('category') : [];
+  return { popular:!personalized, primaryGenre: genres[0] || '', secondaryGenre: genres[1] || '',
+    topAuthor: personalized ? frequent('author')[0] || '' : '',
+    preferredLanguage: (personalized && frequent('language')[0]) || ({mr:'Marathi',hi:'Hindi',en:'English'}[locale]) };
 }
 
 export function rankSuggestions(candidates, profile, excluded, dismissed = []) {

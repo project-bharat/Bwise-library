@@ -9,10 +9,11 @@ import { isbn13 } from '../isbn';
 
 const fold = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 const button = 'rounded-xl px-4 py-2.5 font-bold disabled:opacity-50';
-export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRequest, onScanRequestHandled }) {
+export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, onlineQuery, wishlist, onWishlist, scanRequest, onScanRequestHandled }) {
   const { t, language } = useTranslation();
   const l=(en,mr,hi)=>language==='mr'?mr:language==='hi'?hi:en;
   const [searchField,setSearchField]=useState('title');
+  const [advanced,setAdvanced]=useState(false);
   const [offset,setOffset]=useState(0);
   const [hasMore,setHasMore]=useState(false);
   const [moreBusy,setMoreBusy]=useState(false);
@@ -29,7 +30,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
   const reference = exact[0];
   const related = query ? inventory.filter(book => reference
     ? isbn13(book.isbn) !== edition && fold(book.title) === fold(reference.title) && fold(book.author) === fold(reference.author)
-    : !edition && (searchField==='author'?[book.author]:[book.title,book.subtitle]).some(text => fold(text).includes(fold(query)))) : [];
+    : !edition && (!advanced?[book.title,book.subtitle,book.author]:searchField==='author'?[book.author]:[book.title,book.subtitle]).some(text => fold(text).includes(fold(query)))) : [];
   async function check(value, barcode = false, field = searchField) {
     const id = ++searchId.current;
     setOnline({ status: '', books: [] }); setOffset(0); setHasMore(false); setMoreBusy(false);
@@ -52,7 +53,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
   }
   async function loadMore() {
     const id=searchId.current; setMoreBusy(true);
-    try { const page=await searchBookMetadataPage(query,offset+8,undefined,searchField);
+    try { const page=await searchBookMetadataPage(query,offset+8,undefined,advanced?searchField:undefined);
       if(id===searchId.current){setOnline(old=>({...old,status:'',books:unique([...old.books,...page.books])}));setOffset(offset+8);setHasMore(page.hasMore);}
     } catch { if(id===searchId.current)setOnline(old=>({...old,status:'offline'})); }
     finally {if(id===searchId.current)setMoreBusy(false);}
@@ -65,6 +66,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
     } catch (error) { setError(error.message === 'invalidIsbn' ? 'invalid' : 'camera'); }
     finally { setScanning(false); }
   }
+  useEffect(()=>{if(onlineQuery)check(onlineQuery,false,'');},[onlineQuery]);
   const handledScan = useRef(0);
   useEffect(() => {
     if (!scanRequest) { handledScan.current = 0; return; }
@@ -74,19 +76,24 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
     if (canScan) scan(scanRequest === 'gallery' ? 'gallery' : 'camera');
   }, [scanRequest]);
   function add(book = {}) {
-    const { title, author, category, language, amount, tags, pageCount, coverData, coverSource, coverName, isbn } = book;
-    onAdd({ copyOf: book.id, title, author, category, language, amount, tags, pageCount, coverData, coverSource, coverName, isbn: isbn13(isbn) }, book.dataSource ? book : null);
+    const { title, author, category, language, amount, tags, pageCount, coverData, coverSource, coverName, isbn, subjects, subtitle } = book;
+    onAdd({ copyOf: book.id, title, author, category, language, amount, tags, pageCount, coverData, coverSource, coverName, subjects, subtitle, isbn: isbn13(isbn) }, book.dataSource ? book : null);
   }
   const local=[...exact,...related];
   const pill='shrink-0 rounded-full bg-teal-100 px-3 py-2 text-xs font-bold text-teal-900';
   return <section className="space-y-4 text-forest">
-    <h1 className="text-xl font-black">{l('Scan Books','पुस्तके स्कॅन करा','किताबें स्कैन करें')}</h1>
-    <form className="rounded-xl border border-teal-700 bg-white px-3 flex items-center" onSubmit={e=>{e.preventDefault();check(input);}}>
-      <input className="min-w-0 flex-1 py-3" aria-label={t('shelf.search')} placeholder={l('ISBN, title or author','ISBN, शीर्षक किंवा लेखक','ISBN, शीर्षक या लेखक')} value={input} onChange={e=>{searchId.current++;setInput(e.target.value);setQuery('');setError('');setOnline({status:'',books:[]});setHasMore(false);setMoreBusy(false);}}/>
-      <button disabled={!input.trim()} className="p-2" aria-label={t('shelf.search')}><i className="fa-solid fa-magnifying-glass"/></button>
-      {canScan&&<button type="button" disabled={scanning} onClick={()=>scan()} className="p-2" aria-label={t('shelf.scan')}><i className="fa-solid fa-barcode"/></button>}
-    </form>
-    <div className="flex gap-2">{[['title',l('Title','शीर्षक','शीर्षक')],['author',t('legacy.Author')]].map(([field,label])=><button type="button" key={field} aria-pressed={searchField===field} className={searchField===field?pill:'search-shortcut'} onClick={()=>{setSearchField(field);if(input.trim())check(input,false,field);}}>{label}</button>)}</div>
+    <div>
+      <div className="flex items-stretch gap-2">
+        <form className="flex min-w-0 flex-1 items-center rounded-xl border border-slate-300 bg-white px-3 focus-within:border-teal-700" onSubmit={e=>{e.preventDefault();check(input,false,advanced?searchField:'');}}>
+          <input className="min-w-0 flex-1 py-3 !outline-none" aria-label={t('shelf.search')} placeholder={l('ISBN, title or author','ISBN, शीर्षक किंवा लेखक','ISBN, शीर्षक या लेखक')} value={input} onChange={e=>{searchId.current++;setInput(e.target.value);setQuery('');setError('');setOnline({status:'',books:[]});setHasMore(false);setMoreBusy(false);}}/>
+          <button disabled={!input.trim()} className="p-2" aria-label={t('shelf.search')}><i className="fa-solid fa-magnifying-glass"/></button>
+        </form>
+        {canScan&&<button type="button" disabled={scanning} onClick={()=>scan()} className="w-12 rounded-xl bg-forest text-white" aria-label={t('shelf.scan')}><i className="fa-solid fa-barcode"/></button>}
+      </div>
+      <div className="mt-1 text-right"><button type="button" aria-expanded={advanced} className="p-2 text-xs font-bold" onClick={()=>setAdvanced(value=>!value)}><i className="fa-solid fa-sliders mr-1"/>{l('Advance search','प्रगत शोध','उन्नत खोज')}</button></div>
+      {advanced&&<div className="flex items-center gap-2 text-xs">{l('Search by:','शोध:','खोजें:')}
+        <div className="flex rounded-full bg-forest p-[3px]">{[['title',l('Title','शीर्षक','शीर्षक')],['author',t('legacy.Author')]].map(([field,label])=><button type="button" key={field} aria-pressed={searchField===field} className={'rounded-full px-3 py-1 '+(searchField===field?'bg-teal-50 font-bold text-forest':'text-[#a9c7bf]')} onClick={()=>{setSearchField(field);if(input.trim())check(input,false,field);}}>{label}</button>)}</div></div>}
+    </div>
     {error&&<p role="alert" className="rounded-xl bg-rose-50 p-3">{t('shelf.'+error)}</p>}
     {query&&<section className="space-y-2"><h2 className="font-black">{l('In your library','तुमच्या ग्रंथालयात','आपकी लाइब्रेरी में')} ({local.length})</h2>
       {!local.length&&<p className="text-sm text-slate-500">{t('shelf.noCopies')}</p>}
@@ -94,7 +101,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, scanRe
     </section>}
     {online.status&&<p role="status" className="rounded-xl bg-teal-50 p-3 text-sm font-bold">{online.status==='loading'?<><i className="fa-solid fa-spinner fa-spin mr-2"/>{l('Searching for book data...','पुस्तकाची माहिती शोधत आहे...','पुस्तक की जानकारी खोज रहे हैं...')}</>:t('meta.'+online.status)}</p>}
     {online.books.length>0&&<section><h2 className="font-bold">{l('Found online','ऑनलाइन सापडले','ऑनलाइन मिले')}</h2>
-      <EditionResults key={query+searchField} books={online.books} onSelect={add} selectLabel={l('+ Add to My Library','+ ग्रंथालयात जोडा','+ लाइब्रेरी में जोड़ें')}/>
+      <EditionResults key={query+searchField} books={online.books} inventory={inventory} wishlist={wishlist} onWishlist={onWishlist} onSelect={add} selectLabel={l('+ Add to My Library','+ ग्रंथालयात जोडा','+ लाइब्रेरी में जोड़ें')}/>
       {hasMore&&<button type="button" disabled={moreBusy} onClick={loadMore} className={button+' w-full bg-teal-100'}>{moreBusy?l('Loading...','लोड होत आहे...','लोड हो रहा है...'):l('Load More','आणखी पहा','और देखें')}</button>}
     </section>}
   </section>;

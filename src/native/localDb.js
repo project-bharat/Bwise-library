@@ -1,3 +1,4 @@
+import { sameEdition, suggestionId } from '../recommendations';
 import { catalogCategories, canonicalCategory, categoryLabel } from '../genres';
 import { mergeEditionTags } from '../editionFields';
 import { Capacitor } from '@capacitor/core';
@@ -350,7 +351,15 @@ async function mutateLocalNow(method, args = []) {
         }
         if (previous.copyGroup && previous.readingStatus !== merged.readingStatus) {
           for (const sibling of payload.books) {
-            if (sibling.copyGroup === previous.copyGroup) sibling.readingStatus = merged.readingStatus;
+            if (sibling.id === previous.id || sibling.copyGroup !== previous.copyGroup) continue;
+            sibling.readingStatus = merged.readingStatus;
+            sibling.updatedAt = merged.updatedAt;
+            sibling.journey = [...(sibling.journey || []), {
+              journeyId: nextId('journey'), changeDate: merged.eventDate || getLocalDateKey(),
+              readingStatus: merged.readingStatus, newStatus: sibling.currentStatus,
+              location: sibling.location, person: sibling.person, lender: sibling.lender,
+              personStatus: sibling.personStatus, promiseReturnDate: sibling.promiseReturnDate
+            }];
           }
         }
         payload.books[index] = { ...merged, journey };
@@ -367,6 +376,7 @@ async function mutateLocalNow(method, args = []) {
           book.copyNumber = Math.max(...siblings.map(b => b.copyNumber || 1)) + 1;
           book.readingStatus = original.readingStatus || 'UNREAD';
         }
+        book.initialReadingStatus = book.readingStatus || 'UNREAD';
         book.createdAt ||= new Date().toISOString();
         book.updatedAt = new Date().toISOString();
         if (!copyOf && isFinishedReading(book.readingStatus)) recordFinishedBook(payload, book, book.finishedAt || getLocalDateKey());
@@ -412,7 +422,15 @@ async function mutateLocalNow(method, args = []) {
         }
         if (previous.copyGroup && previous.readingStatus !== merged.readingStatus) {
           for (const sibling of payload.books) {
-            if (sibling.copyGroup === previous.copyGroup) sibling.readingStatus = merged.readingStatus;
+            if (sibling.id === previous.id || sibling.copyGroup !== previous.copyGroup) continue;
+            sibling.readingStatus = merged.readingStatus;
+            sibling.updatedAt = merged.updatedAt;
+            sibling.journey = [...(sibling.journey || []), {
+              journeyId: nextId('journey'), changeDate: merged.eventDate || getLocalDateKey(),
+              readingStatus: merged.readingStatus, newStatus: sibling.currentStatus,
+              location: sibling.location, person: sibling.person, lender: sibling.lender,
+              personStatus: sibling.personStatus, promiseReturnDate: sibling.promiseReturnDate
+            }];
           }
         }
         payload.books[index] = { ...merged, journey };
@@ -426,8 +444,23 @@ async function mutateLocalNow(method, args = []) {
       break;
     }
 
+    case 'saveDiscoveryPreferences':
+      payload.config.user_preferences = value;
+      break;
+
+    case 'toggleSuggestionLike': {
+      const likes = payload.config.suggestionLikes || [];
+      const id = suggestionId(value);
+      const {isbn,title,author,category,language,lookupId,subjects}=value;
+      payload.config.suggestionLikes = likes.some(book=>suggestionId(book)===id)
+        ? likes.filter(book=>suggestionId(book)!==id)
+        : [...likes,{isbn,title,author,category,language,lookupId,subjects,signal_type:'LIKE',timestamp:new Date().toISOString()}];
+      break;
+    }
+
     case 'saveWishlistBook': {
-      const item = { ...(value || {}) };
+      const {preventDuplicate,...item} = value || {};
+      if(preventDuplicate && payload.wishlist.some(book=>sameEdition(book,item))) return clone(payload);
       const index = payload.wishlist.findIndex(record => String(record.id) === String(item.id) && item.id !== '');
       const rawStatus = String(item.status || '').toLowerCase().trim();
       const isInPossession = rawStatus.includes('in possession') && !rawStatus.includes('not in possession');

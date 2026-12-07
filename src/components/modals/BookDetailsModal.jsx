@@ -190,7 +190,9 @@ export default function BookDetailsModal({ books = [], authors = [], people = []
     if ((isbn.trim() && !isbn13(isbn)) || (!isbn && /^[0-9Xx -]{10,}$/.test(query))) return alert(t('shelf.invalid'));
     setIsSubmitting(true);
     const payload = {
-      ...initial, copyOf, subtitle: retrievedEdition?.subtitle ?? initial.subtitle,
+      ...initial, copyOf,
+      subtitle: retrievedEdition?.subtitle ?? initial.subtitle,
+      subjects: retrievedEdition?.subjects ?? initial.subjects,
       coverData: cover.data,
       coverSource: cover.source,
       coverName: cover.name,

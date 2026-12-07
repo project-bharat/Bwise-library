@@ -47,7 +47,7 @@ export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated,
     person: '',
     lender: book.lender,
     isInitial: true,
-    notes: `${t('legacy.Acquired via')} ${displayValue(book.initialStatus) || t('legacy.Purchased')}`
+    notes: displayValue(book.initialReadingStatus || (rawJourney.length ? 'UNREAD' : book.readingStatus || 'UNREAD'))
   };
 
   const subsequentMilestones = rawJourney.map(m => ({
@@ -60,7 +60,7 @@ export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated,
     isInitial: false,
     notes: m.notes?.startsWith('Updated status to ') && m.newStatus
       ? [displayStatus(m.newStatus), displayValue(m.readingStatus), m.person, formatDisplayDate(m.promiseReturnDate || '')].filter(value => value && value !== '-').join(' · ')
-      : m.notes,
+      : [displayValue(m.readingStatus),m.notes].filter(Boolean).join(' · '),
     promiseReturnDate: m.promiseReturnDate || ''
   }));
 

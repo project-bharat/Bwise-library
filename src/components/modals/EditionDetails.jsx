@@ -17,8 +17,8 @@ export default function EditionDetails({edition,onClose,onAdd,extraAction,addLab
  [l('List price','सूची किंमत','सूची मूल्य'),edition.listPrice || (edition.amount!=null?'₹'+edition.amount:'')],
  [l('Edition','आवृत्ती','संस्करण'),edition.edition],[l('Data source','माहितीचा स्रोत','जानकारी का स्रोत'),edition.dataSource],[ 'ISBN',edition.isbn]];
  return <div role="dialog" aria-modal="true" className="fixed inset-0 z-[110] flex items-end justify-center bg-black/60 pt-[var(--safe-top)]" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();onClose();}}}>
- <section className="permissions-sheet max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+var(--safe-bottom))]">
- <header className="mb-4 flex items-start justify-between"><h2 className="text-lg font-black text-forest">{l('ISBN Edition Details','ISBN आवृत्तीचा तपशील','ISBN संस्करण विवरण')}</h2><button type="button" onClick={onClose} className="h-10 w-10 text-xl" aria-label={l('Close','बंद करा','बंद करें')}>×</button></header>
+ <section className="permissions-sheet max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white px-5 pb-[calc(1.25rem+var(--safe-bottom))]">
+ <header className="modal-teal-header -mx-5 mb-4"><h2 className="text-lg font-black">{l('ISBN Edition Details','ISBN आवृत्तीचा तपशील','ISBN संस्करण विवरण')}</h2><button type="button" onClick={onClose}  aria-label={l('Close','बंद करा','बंद करें')}>×</button></header>
  <div className="mb-4 flex items-start gap-4">
    <div className="grid h-28 w-[88px] shrink-0 place-items-center overflow-hidden rounded-xl bg-teal-50 text-teal-700">{edition.coverData ? <img src={edition.coverData} alt="" className="h-full w-full object-contain object-top"/> : <i className="fa-solid fa-book-open" aria-hidden="true"/>}</div>
    <div className="min-w-0 break-words"><h3 className="font-bold text-forest">{edition.title}</h3>{edition.subtitle && <p className="text-sm text-slate-500">{edition.subtitle}</p>}<p className="mt-1 text-sm">{edition.author}</p></div>

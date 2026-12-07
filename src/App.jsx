@@ -25,7 +25,7 @@ import SuggestedBooks from './components/SuggestedBooks';
 import LibrarySearch from './components/LibrarySearch';
 import ShelfCheck from './components/ShelfCheck';
 import ReadingYear from './components/ReadingYear';
-import BookFilterStrip from './components/BookFilterStrip';
+import BookFilterStrip, { matchesFilters } from './components/BookFilterStrip';
 import SideDrawer from './components/SideDrawer';
 import SummaryTableCard from './components/SummaryTableCard';
 import IndividualPersonPage from './components/IndividualPersonPage';
@@ -46,6 +46,8 @@ export default function App() {
     numberingSystem: language === 'en' ? 'latn' : 'deva',
   }, language);
   const [appData, setAppData] = useState(EMPTY_INITIAL_DATA);
+  const [onlineQuery,setOnlineQuery]=useState('');
+  const [suggestionsHost,setSuggestionsHost]=useState(null);
   const shelfReturn = useRef('');
   const authorNames = useMemo(() => [...new Set([...(appData.books || []), ...(appData.wishlist || [])]
     .map(item => item.author?.trim()).filter(name => name && name !== 'Unknown'))].sort(), [appData.books, appData.wishlist]);
@@ -82,7 +84,7 @@ export default function App() {
   const [bootSplash, setBootSplash] = useState(true);
   const [setup, setSetup] = useState('');
   const finishSetup = () => {
-    if (!(appData.books || []).length) { setSetup('tour'); return; }
+    if (!(appData.books || []).length) { setSetup(appData.config.user_preferences ? 'tour' : 'preferences'); return; }
     localStorage.setItem('bwise-first-run-complete', '1');
     setSetup('');
   };
@@ -112,7 +114,7 @@ export default function App() {
   useEffect(() => {
     if (activeTab !== 'search') setSearchQuery('');
     if (activeTab !== 'bookDetail') bookReturn.current = '';
-    if (activeTab !== 'shelfCheck' && activeTab !== 'bookDetail') shelfReturn.current = '';
+    if (activeTab !== 'shelfCheck' && activeTab !== 'bookDetail') {shelfReturn.current = '';setOnlineQuery('');}
   }, [activeTab]);
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [selectedBook, setSelectedBook] = useState(null);
@@ -149,6 +151,7 @@ export default function App() {
 
 
   // Filters for Books Table
+  const [tagFilters,setTagFilters]=useState({});
   const [bookFilters, setBookFilters] = useState({});
   const [openBookFilter, setOpenBookFilter] = useState(null);
 
@@ -196,6 +199,7 @@ export default function App() {
     if (e) e.stopPropagation();
     if (!value || value === 'Unknown' || value === 'General') return;
     setSelectedTag({ type, value });
+    setTagFilters({});
     setActiveTab('tagView');
   };
 
@@ -298,13 +302,15 @@ export default function App() {
     scheduleDueDateNotifications(appData).catch(error => console.warn('[notifications] scheduling failed', error));
   }, [appData.books, appData.people, bootSplash, setup]);
 
-  const toggleBookFilter = (key, value) => {
-    setBookFilters(previous => {
-      const values = previous[key] || [];
-      const next = values.includes(value) ? values.filter(item => item !== value) : [...values, value];
-      return { ...previous, [key]: next };
-    });
-  };
+  async function addSuggestedWishlist(book) {
+    try {
+      setAppData(await libraryApi.saveWishlistBook({...book,id:'',status:'not in possession',readingStatus:'WISHLISTED',preventDuplicate:true}));
+      triggerStatus(language==='mr'?'इच्छासूचीत जोडले':language==='hi'?'इच्छासूची में जोड़ा':'Added to Wishlist',true);
+    } catch(error) {
+      triggerStatus(t('legacy.Error saving wishlist item:'),false);
+      throw error;
+    }
+  }
 
   const handleDeletePerson = async (name) => {
     if (!window.confirm(t('reader.deleteConfirm', { name }))) return;
@@ -661,9 +667,7 @@ export default function App() {
       ].map(val => val || '').join(' ').toLowerCase();
 
       if (q && !searchHaystack.includes(q)) return false;
-      if (!Object.entries(bookFilters).every(([field, values]) => !values.length || values.includes(b[field]))) {
-        return false;
-      }
+      if (!matchesFilters(b,bookFilters)) return false;
 
       if (activeTab === 'wishlist') return b.currentStatus === 'WISHLISTED';
       if (activeTab === 'books') return b.currentStatus !== 'WISHLISTED';
@@ -671,24 +675,20 @@ export default function App() {
     }).sort((a,b) => (Date.parse(b.updatedAt || b.createdAt || 0) || 0) - (Date.parse(a.updatedAt || a.createdAt || 0) || 0));
   }, [appData.books, searchQuery, bookFilters, activeTab, language]);
 
-  const bookFilterGroups = useMemo(() => {
-    const books = appData.books || [];
-    const config = appData.config || {};
-    const options = (field, defaults = []) => [...new Set([
-      ...defaults,
-      ...books.map(book => book?.[field]),
-    ].filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    return [
-      { key: 'currentStatus', label: 'Status', options: options('currentStatus', config.currentStatuses) },
-      { key: 'readingStatus', label: 'Reading Stage', options: options('readingStatus', ['UNREAD','READING','FINISHED']) },
-      { key: 'category', label: 'Category', options: options('category', config.categories) },
-      { key: 'location', label: 'Location', options: options('location', config.locations) },
-      { key: 'language', label: 'Language', options: options('language') },
-      { key: 'author', label: 'Author', options: options('author') },
-      { key: 'person', label: 'Reader', options: options('person', (appData.people || []).map(person => person.name)) },
-    ];
-  }, [appData.books, appData.config, appData.people]);
-
+  const bookFilterGroups = [
+    ['currentStatus',t('legacy.Status'),'tag',displayValue],
+    ['readingStatus',t('legacy.Reading Stage'),'book-open',displayValue],
+    ['category',t('legacy.Category'),'book',categoryLabel],
+    ['location',t('legacy.Location'),'location-dot',displayValue],
+    ['language',t('legacy.Language'),'language',displayValue],
+    ['author',t('legacy.Author'),'user'],
+    ['person',t('legacy.Reader'),'user'],
+    ['subjects',language==='mr'?'विषय':language==='hi'?'विषय':'Subjects','book'],
+    ['tags',t('meta.tags'),'tag']
+  ].map(([key,label,icon,format])=>({key,label,icon,format}));
+  const tagRows=selectedTag ? appData.books.filter(book=>
+    String(book[selectedTag.type] || '').trim().toLowerCase() === String(selectedTag.value).trim().toLowerCase()
+  ) : [];
   const localTodayKey = getLocalDateKey();
   const dueDateKey = (value) => {
     const raw = String(value || '').trim();
@@ -732,6 +732,8 @@ export default function App() {
       if (setup === 'tour' || setup === 'quick') window.dispatchEvent(new Event('tour-back'));
       return true;
     }
+    const filterDialog = document.querySelector('dialog.book-filter-sheet[open]');
+    if (filterDialog) { filterDialog.close(); return true; }
     const coverPreview = document.querySelector('dialog[data-cover-preview][open]');
     if (coverPreview) { coverPreview.close(); return true; }
     if (!window.dispatchEvent(new Event('bwise-edition-back', {cancelable:true}))) return true;
@@ -766,11 +768,11 @@ export default function App() {
     let listener = null;
     let active = true;
     let lastRequest;
-    const openShortcut = ({id, url}) => {
+    const openShortcut = ({id, url, book}) => {
       if (!active || !id || lastRequest === id || !url) return;
       lastRequest = id;
       shortcutSession.current = true;
-      setPendingShortcut({id, url});
+      setPendingShortcut({id, url, book});
     };
     const openReading = () => {
       if (!sessionStorage.getItem('bwise-open-reading')) return;
@@ -783,12 +785,13 @@ export default function App() {
     const readPending = () => launcherRoutes.pending().then(openShortcut).catch(error=>console.warn('[launcher]',error));
     const onVisible = () => { if(document.visibilityState === 'visible') readPending(); };
     document.addEventListener('visibilitychange',onVisible);
+    const onResume = CapApp.addListener('resume',readPending);
     launcherRoutes.addListener('requested', openShortcut).then(async handle => {
       if (!active) { await handle.remove(); return; }
       listener = handle;
       openShortcut(await launcherRoutes.pending());
     }).catch(error => console.warn('[launcher]', error));
-    return () => { document.removeEventListener('visibilitychange',onVisible); window.removeEventListener('bwise-open-reading', openReading); active = false; if (listener) listener.remove(); };
+    return () => { onResume.then(handle=>handle.remove()).catch(()=>{}); document.removeEventListener('visibilitychange',onVisible); window.removeEventListener('bwise-open-reading', openReading); active = false; if (listener) listener.remove(); };
   }, []);
 
   useEffect(() => {
@@ -815,10 +818,15 @@ export default function App() {
       setActiveTab('books');
     } else if (pendingShortcut.url === 'bwise://scan-isbn') {
       setActiveTab('shelfCheck');
-      setScanRequest(value => value + 1);
-    } else if (pendingShortcut.url === 'bwise://wishlist-book') {
+      setOnlineQuery('');
+      setScanRequest(value => typeof value==='number' ? value+1 : 1);
+    } else if (['bwise://wishlist-book','bwise://suggested-wishlist'].includes(pendingShortcut.url)) {
       setActiveTab('wishlist');
-      setWishlistModal({isNew:true, item:{}, shortcutKey:performance.now()});
+      let item={};
+      if(pendingShortcut.book) {
+        try {item=JSON.parse(pendingShortcut.book);} catch { /* The form remains available. */ }
+      }
+      setWishlistModal({isNew:true,item,shortcutKey:performance.now()});
     } else {
       setActiveTab('books');
       setBookModal({isNew:true, book:{}, shortcutKey:performance.now()});
@@ -866,7 +874,10 @@ export default function App() {
           </div>
         </div>
       )}
-    <FirstRunSetup step={setup} onTourBack={() => setSetup('tour')} onFinish={finishSetup} onQuickStart={action => {
+    <FirstRunSetup step={setup} onPreferences={async preferences=>{
+      try {setAppData(await mutateLocal('saveDiscoveryPreferences',[preferences]));setSetup('tour');}
+      catch(error) {alert(t('values.Could not save: {{error}}',{error:error.message}));}
+    }} onTourBack={() => setSetup('tour')} onFinish={finishSetup} onQuickStart={action => {
         if (action === "restore") { backupFileInputRef.current.value = ""; backupFileInputRef.current.click(); return; }
         if (action === "premium" || action === "drive") { setPremiumQuickStart(action); setAccountModal(true); return; }
         localStorage.setItem("bwise-first-run-complete", "1"); setSetup("");
@@ -945,7 +956,8 @@ export default function App() {
           id="appHeader"
           className="fixed inset-x-0 top-0 z-40 flex items-center justify-between space-x-3 text-white shadow-[0_4px_20px_rgba(0,0,0,0.25)]"
         >
-          {activeTab !== 'readingYear' && <div className="flex-1 relative">
+          {activeTab === 'shelfCheck' && <h1 className="text-xl font-black">{language==='mr'?'पुस्तके शोधा':language==='hi'?'किताबें खोजें':'Search Books'}</h1>}
+          {activeTab !== 'shelfCheck' && activeTab !== 'readingYear' && <div className="relative min-w-0 flex-1 max-w-[68%]">
             <div className="relative rounded-full transition-all duration-200 p-[1px] group focus-within:p-[1.5px]"
                  style={{
                    background: searchQuery.trim().length > 0
@@ -967,7 +979,7 @@ export default function App() {
                 }}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-[#F7F5EE]/90 hover:bg-white focus:bg-white text-charcoal placeholder-stone-500/80 border-0 py-2 pl-9 pr-8 text-xs rounded-full focus:outline-none transition-all duration-200 shadow-sm focus:shadow-md relative z-0"
+                className="global-search-input w-full bg-[#F7F5EE]/90 hover:bg-white focus:bg-white text-charcoal placeholder-stone-500/80 border-0 py-2 pl-9 pr-8 text-xs rounded-full focus:outline-none transition-all duration-200 shadow-sm focus:shadow-md relative z-0"
               />
               <button type="button" aria-label={searchQuery ? t('year.clear') : t('shelf.scan')}
                 onClick={() => {
@@ -1078,20 +1090,21 @@ export default function App() {
 
           {(activeTab === 'home' || activeTab === 'books') && (
             <BookFilterStrip
-              groups={bookFilterGroups.map(group => ({ ...group, label: t(`legacy.${group.label}`) }))}
+              groups={bookFilterGroups}
+              books={(appData.books || []).filter(book=>activeTab!=='books'||book.currentStatus!=='WISHLISTED')}
               selections={bookFilters}
-              onChange={toggleBookFilter}
-              onReset={() => { setBookFilters({}); setSearchQuery(''); }}
-              openGroup={openBookFilter}
-              onOpenGroup={setOpenBookFilter}
+              onApply={setBookFilters}
+              open={Boolean(openBookFilter)}
+              onOpen={setOpenBookFilter}
             />
           )}
 
           {activeTab === 'search' && <LibrarySearch query={searchQuery} books={appData.books} people={appData.people}
             onBook={book=>{setSelectedBook(book); setActiveTab('bookDetail');}}
             onPerson={person=>{setSelectedPerson(person); setActiveTab('personDetail');}}
-            onScan={source=>{setScanRequest(source); setActiveTab('shelfCheck');}} />}
-          {activeTab === 'shelfCheck' && <ShelfCheck scanRequest={scanRequest} onScanRequestHandled={()=>setScanRequest(0)} previousQuery={shelfReturn.current} onOpen={(book, query) => {
+            onOnline={query=>{setOnlineQuery(query);setActiveTab('shelfCheck');}} onAdd={title=>setBookModal({isNew:true,book:{title}})}
+            onScan={source=>{setOnlineQuery('');setScanRequest(source); setActiveTab('shelfCheck');}} />}
+          {activeTab === 'shelfCheck' && <ShelfCheck onlineQuery={onlineQuery} wishlist={appData.wishlist} onWishlist={addSuggestedWishlist} scanRequest={scanRequest} onScanRequestHandled={()=>setScanRequest(0)} previousQuery={shelfReturn.current} onOpen={(book, query) => {
             shelfReturn.current = query; setSelectedBook(book); setActiveTab('bookDetail');
           }} books={appData.books || []} onAdd={(book, edition) => setBookModal({isNew: true, book, edition, skipInitialLookup: true})} />}
           {activeTab === 'reports' && <ReportsPage books={appData.books || []} people={appData.people || []} wishlist={appData.wishlist || []}
@@ -1159,7 +1172,7 @@ export default function App() {
                     <thead className="bg-moss text-white uppercase font-bold text-[9px] tracking-wider">
                       <tr>
                         <th className="px-2.5 py-2 w-[44%]">{t('legacy.Title & Author')}</th>
-                        <th className="px-1.5 py-2 w-[19%]">{t('legacy.Initial Status')}</th>
+                        <th className="px-1.5 py-2 w-[19%]">{t('legacy.Reading Stage')}</th>
                         <th className="px-1.5 py-2 w-[19%]">{t('legacy.Current Status')}</th>
                         <th className="px-2 py-2 w-[18%]">{t('legacy.Location')}</th>
                       </tr>
@@ -1186,28 +1199,19 @@ export default function App() {
                                 </button>
                                 <span className="font-extrabold text-[11px] truncate text-charcoal">{b.title}</span>
                               </div>
-                              <p className="text-[9px] text-stone-500 truncate flex items-center space-x-1">
+                              <p className="text-[9px] text-stone-500 break-words">
                                 <button
                                   data-pdf-text
                                   onClick={(e) => handleOpenTagView('author', b.author, e)}
-                                  className="hover:underline hover:text-forest truncate text-left"
+                                  className="hover:underline hover:text-forest break-words text-left"
                                   title={`${t('legacy.Filter author:')} ${b.author}`}
                                 >
                                   {b.author || t('legacy.Unknown')}
                                 </button>
-                                <span>•</span>
-                                <button
-                                  data-pdf-text
-                                  onClick={(e) => handleOpenTagView('category', b.category, e)}
-                                  className="text-forest font-bold hover:underline hover:text-ochre"
-                                  title={`${t('legacy.Filter category:')} ${categoryLabel(b.category)}`}
-                                >
-                                  {categoryLabel(b.category) || t('legacy.General')}
-                                </button>
                               </p>
                             </td>
                             <td className="px-1.5 py-2 text-[10px]" onClick={(e) => { e.stopPropagation(); setBookModal({ isNew: false, book: b }); }} title={t('legacy.Edit Book Details')}>
-                              <p className="font-semibold text-stone-700 whitespace-normal break-words hover:text-ochre">{displayValue(b.initialStatus) || '-'}</p>
+                              <p className="font-semibold text-stone-700 whitespace-normal break-words hover:text-ochre">{displayValue(b.readingStatus) || '-'}</p>
                               <p className="text-[8.5px] text-stone-500 font-medium">{formatDisplayDate(b.bookInDate)}</p>
                             </td>
                             <td className="px-1.5 py-2" onClick={(e) => { e.stopPropagation(); setStatusModal({ book: b }); }} title={t('legacy.Edit Status / Lending')}>
@@ -1292,7 +1296,7 @@ export default function App() {
 
                 return (
                   <>
-                    <SuggestedBooks key={wishlistModal?.shortcutKey || "wishlist"} data={appData} onUpdated={setAppData} onLibrary={book=>setBookModal({isNew:true,book,edition:book,skipInitialLookup:true})}/>
+                    <div ref={setSuggestionsHost}/>
                     <div className="flex items-center justify-end gap-2 py-2">
                       <span className="text-xs font-bold text-forest">{language === 'mr' ? 'ताबा स्थिती' : language === 'hi' ? 'कब्जे की स्थिति' : 'Possession Status'}</span>
                       <div role="group" aria-label={t('ui.possession')} className="relative flex w-28 rounded-full bg-[#365653] p-1">
@@ -1309,12 +1313,12 @@ export default function App() {
                         <div className="flex items-center space-x-2 text-stone-500">
                           <button
                             onClick={() => setWishlistModal({ isNew: true, item: {} })}
-                            className="no-print px-2.5 py-1 bg-forest text-white text-[10px] font-black rounded-lg flex items-center space-x-1 active:scale-95 shadow-xs"
+                            className="no-print min-h-10 px-3 bg-forest text-white text-xs font-black rounded-full flex items-center space-x-1 active:scale-95 shadow-xs"
                             title={t('legacy.Add Book to Wishlist')}
                           >
                             <i className="fa-solid fa-plus text-[9px]"></i><span>{t('legacy.Add Wishlist')}</span>
                           </button>
-                          <button onClick={() => handleExportPdf('wishlist-table-export', 'My_Books_Wishlist.pdf', t('export.wishlist'))} className="hover:text-forest p-1" title={t('legacy.Export Wishlist PDF')}>
+                          <button onClick={() => handleExportPdf('wishlist-table-export', 'My_Books_Wishlist.pdf', t('export.wishlist'))} className="grid h-10 w-10 place-items-center rounded-full bg-teal-100 text-forest" title={t('legacy.Export Wishlist PDF')}>
                             <i className="fa-solid fa-share-nodes text-xs"></i>
                           </button>
                         </div>
@@ -1554,6 +1558,8 @@ export default function App() {
                 </span>
               </div>
 
+              <BookFilterStrip groups={bookFilterGroups} books={tagRows} selections={tagFilters}
+                onApply={setTagFilters} open={Boolean(openBookFilter)} onOpen={setOpenBookFilter}/>
               <div id="tag-books-table-export" className="bg-white rounded-xl border border-sand/50 shadow-sm overflow-hidden mb-4">
                 <div className="flex justify-between items-center px-3 py-2 bg-stone-100 border-b border-sand/40">
                   <div>
@@ -1587,9 +1593,7 @@ export default function App() {
                     </thead>
                     <tbody className="divide-y divide-sand/30 font-medium text-charcoal">
                       {(() => {
-                        const tagBooks = (appData.books || []).filter(b =>
-                          String(b[selectedTag.type] || '').trim().toLowerCase() === String(selectedTag.value).trim().toLowerCase()
-                        );
+                        const tagBooks = tagRows.filter(book=>matchesFilters(book,tagFilters));
                         if (tagBooks.length === 0) {
                           return <tr><td colSpan="4" className="text-center py-8 text-stone-400 text-xs">{t('legacy.No matching records')}</td></tr>;
                         }
@@ -1705,6 +1709,7 @@ export default function App() {
         </button>
       </nav>}
 
+      {!bootSplash && splashMinElapsed && <SuggestedBooks host={suggestionsHost} data={appData} onUpdated={setAppData} onWishlist={addSuggestedWishlist} onLibrary={book=>setBookModal({isNew:true,book,edition:book,skipInitialLookup:true})}/>}
       {/* MID-CENTER MODALS WITH EXPLICIT FEEDBACK */}
       {bookModal && (
         <BookDetailsModal books={appData.books} key={bookModal.shortcutKey}

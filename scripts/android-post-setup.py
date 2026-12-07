@@ -179,6 +179,17 @@ if contacts_registration not in main_source:
     )
 if 'registerPlugin(LibraryRoutes.class)' not in main_source:
     main_source = main_source.replace('registerPlugin(ShelfScanner.class);', 'registerPlugin(ShelfScanner.class);\n        registerPlugin(LibraryRoutes.class);', 1)
+if 'registerPlugin(BookSuggestions.class)' not in main_source:
+    main_source = main_source.replace('registerPlugin(LibraryRoutes.class);', 'registerPlugin(LibraryRoutes.class);\n        registerPlugin(BookSuggestions.class);', 1)
+if 'LibraryRoutes.capture(this, getIntent())' not in main_source:
+    main_source = main_source.replace('        super.onCreate(state);',
+        '        LibraryRoutes.capture(this, getIntent());\n        super.onCreate(state);', 1)
+    main_source = main_source.replace('extends BridgeActivity {', """extends BridgeActivity {
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        LibraryRoutes.capture(this, intent);
+        super.onNewIntent(intent);
+    }
+""", 1)
 if 'EdgeLayout.install(this)' not in main_source:
     main_source = main_source.replace(
         '        super.onCreate(state);',

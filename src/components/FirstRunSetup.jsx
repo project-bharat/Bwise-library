@@ -1,3 +1,4 @@
+import { categoryLabel } from '../genres';
 import React, { useEffect, useRef, useState } from 'react';
 import { requestContactsPermission } from '../native/contacts';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -5,9 +6,11 @@ import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES } from '../i18n';
 import { useTranslation } from '../i18n/useTranslation';
 import { requestScannerPermission } from '../native/shelfScanner';
 
-export default function FirstRunSetup({ step, onChooseLanguage, onTourBack, onFinish, onQuickStart }) {
+export default function FirstRunSetup({ step, onChooseLanguage, onPreferences, onTourBack, onFinish, onQuickStart }) {
   const { t, language } = useTranslation();
   const [slide, setSlide] = useState(0);
+  const [genres,setGenres]=useState([]);
+  const [languages,setLanguages]=useState([]);
   const [quick, setQuick] = useState(false);
   const l = (en,mr,hi) => language === "mr" ? mr : language === "hi" ? hi : en;
   const [busy, setBusy] = useState(false);
@@ -53,6 +56,21 @@ export default function FirstRunSetup({ step, onChooseLanguage, onTourBack, onFi
       }
     }
     onFinish();
+  }
+
+  if (step === 'preferences') {
+    const genreOptions=[['Novel','book'],['Folklore & Mythology','landmark'],['Philosophy & Psychology','brain'],['Biography','user'],['Science & Technology','flask'],['History','clock'],['Poetry','feather']];
+    const toggle=(value,set)=>set(items=>items.includes(value)?items.filter(item=>item!==value):[...items,value]);
+    return <section className="edition-screen fixed inset-0 z-[90] flex flex-col bg-alabaster">
+      <header className="edition-header p-4"><h1 className="font-black">{l('Your reading preferences','तुमच्या वाचनाच्या आवडी','आपकी पठन प्राथमिकताएँ')}</h1></header>
+      <div className="flex-1 overflow-y-auto p-4">
+        <h2 className="mb-2 font-bold">{l('Choose genres','प्रकार निवडा','शैलियाँ चुनें')}</h2>
+        <div className="grid grid-cols-2 gap-2">{genreOptions.map(([genre,icon])=><button type="button" key={genre} aria-pressed={genres.includes(genre)} className="grid min-h-16 place-items-center gap-1 rounded-xl bg-white p-2 text-sm font-bold aria-pressed:bg-teal-100" onClick={()=>toggle(genre,setGenres)}><i className={'fa-solid fa-'+icon}/>{categoryLabel(genre,language)}</button>)}</div>
+        <h2 className="mb-2 mt-5 font-bold">{l('Preferred book languages','पुस्तकांच्या आवडीच्या भाषा','किताबों की पसंदीदा भाषाएँ')}</h2>
+        <div className="flex flex-wrap gap-2">{[['English','en'],['Marathi','mr'],['Hindi','hi']].map(([value,code])=><button key={value} type="button" aria-pressed={languages.includes(value)} className="search-shortcut aria-pressed:bg-teal-100" onClick={()=>toggle(value,setLanguages)}>{LANGUAGE_LABELS[code]}</button>)}</div>
+      </div>
+      <footer className="p-4 pb-[calc(1rem+var(--safe-bottom))]"><button className="edition-submit w-full" type="button" onClick={()=>onPreferences({genres,languages})}>{t('setup.continue')}</button></footer>
+    </section>;
   }
 
   if (step === 'tour' || step === 'quick') {

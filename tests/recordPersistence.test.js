@@ -70,7 +70,10 @@ test('linked copies share reading progress and keep separate loans across restor
   await libraryApi.saveBook({id:copy.id,readingStatus:'FINISHED',currentStatus:'LENT',location:'To Person',person:'Reader',personStatus:'Holding'});
   const restored=await libraryApi.importFullBackup(await libraryApi.exportFullBackup('json'));
   assert.equal(restored.books[0].location,'Shelf A');
-  assert.equal(restored.books[0].journey.length,0);
+  assert.equal(restored.books[0].journey.length,1);
+  assert.equal(restored.books[0].journey[0].readingStatus,'FINISHED');
+  assert.equal(restored.books[0].journey[0].location,'Shelf A');
+  assert.equal(restored.books[0].journey[0].person,undefined);
   assert.equal(restored.books[0].readingStatus,'FINISHED');
   assert.equal(restored.books[1].journey[0].person,'Reader');
   assert.equal(restored.books[0].copyGroup,restored.books[1].copyGroup);
