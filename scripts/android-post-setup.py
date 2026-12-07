@@ -111,7 +111,7 @@ shortcut_strings = {
 }
 for key, value in shortcut_strings.items():
     if key == 'default_web_client_id' or key.startswith('play_'):
-        strings_xml = re.sub(r'<string name="default_web_client_id">.*?</string>\s*', '', strings_xml)
+        strings_xml = re.sub(rf'<string name="{re.escape(key)}">.*?</string>\s*', '', strings_xml)
     if f'<string name="{key}">' not in strings_xml:
         strings_xml = strings_xml.replace('</resources>', f'    <string name="{key}">{value}</string>\n</resources>')
 with open(strings_path, 'w', encoding='utf-8') as strings_file:
