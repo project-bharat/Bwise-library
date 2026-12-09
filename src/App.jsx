@@ -45,6 +45,7 @@ import { initializeAccountAuth, observeAccount, signInWithGoogle, signOutAccount
 const launcherRoutes = registerPlugin('LibraryRoutes');
 export default function App() {
   const { t, language } = useTranslation();
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
   const formatKpiNumber = value => formatLocaleNumber(value || 0, {
     numberingSystem: language === 'en' ? 'latn' : 'deva',
   }, language);
