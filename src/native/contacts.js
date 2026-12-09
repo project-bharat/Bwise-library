@@ -9,6 +9,7 @@ export async function getDeviceContacts({ refresh = false } = {}) {
   if (Capacitor.getPlatform() !== 'android') return { permission: 'unavailable', contacts: [] };
   const request = ++generation;
   const { contacts: permission } = await contacts.checkPermissions();
+  if (request !== generation) return null;
   if (permission !== 'granted') {
     index = [];
     loaded = false;
@@ -16,7 +17,7 @@ export async function getDeviceContacts({ refresh = false } = {}) {
   }
   if (refresh || !loaded) {
     const result = await contacts.getContacts({ projection: { name: true, phones: true } });
-    if (request !== generation) return { permission, contacts: [] };
+    if (request !== generation) return null;
     index = result.contacts.map(contact => ({
       name: String(contact.name?.display || contact.displayName || [contact.name?.given,contact.name?.middle,contact.name?.family].filter(Boolean).join(' ')).trim(),
       phone: (contact.phones || []).find(phone => phone.isPrimary && phone.number)?.number ||

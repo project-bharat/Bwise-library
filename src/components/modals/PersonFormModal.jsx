@@ -19,7 +19,7 @@ export default function PersonFormModal({ isNew, initial, onClose, onSuccess, on
   useEffect(() => {
     let active = true;
     const refresh = async (force = false) => {
-      try { const next = await getDeviceContacts({ refresh: force }); if (active) setDirectory(next); }
+      try { const next = await getDeviceContacts({ refresh: force }); if (active && next) setDirectory(next); }
       catch { if (active) setDirectory({ contacts: [], permission: 'denied' }); }
     };
     refresh();
@@ -35,7 +35,11 @@ export default function PersonFormModal({ isNew, initial, onClose, onSuccess, on
   async function grant() {
     try {
       if (directory.permission === 'denied') await openDeviceSettings('contacts');
-      else { await requestContactsPermission(); setDirectory(await getDeviceContacts()); }
+      else {
+        await requestContactsPermission();
+        const next = await getDeviceContacts();
+        if (next) setDirectory(next);
+      }
     } catch { setError(t('legacy.Unable to read device contacts.')); }
   }
 

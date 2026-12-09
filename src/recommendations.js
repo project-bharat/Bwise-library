@@ -36,6 +36,25 @@ export function buildTasteProfile(books, history, wishlist, locale, preferences 
     preferredLanguage: (personalized && frequent('language')[0]) || ({mr:'Marathi',hi:'Hindi',en:'English'}[locale]) };
 }
 
+export function recommendationKey(data, locale) {
+  const { books, wishlist, readingCompletions = [], config = {} } = data;
+  const { user_preferences: preferences = {}, suggestionLikes: likes = [], dismissedSuggestionIds: dismissed = [] } = config;
+  const metadata = records => records.map(book => JSON.stringify([
+    book.id, suggestionId(book), book.title, book.author, book.category,
+    book.language, book.subjects, book.readingStatus,
+  ])).sort();
+  return JSON.stringify({
+    profile: buildTasteProfile(books, readingCompletions, wishlist, locale, preferences, likes),
+    locale,
+    preferences,
+    books: metadata(books),
+    wishlist: metadata(wishlist),
+    likes: metadata(likes),
+    history: readingCompletions,
+    dismissed: [...dismissed].sort(),
+  });
+}
+
 export function rankSuggestions(candidates, profile, excluded, dismissed = []) {
   const score = book => {
     const subjects = [book.category, ...(book.subjects || [])].map(fold);

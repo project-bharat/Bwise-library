@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import React, { useEffect, useRef, useState } from 'react';
-import { buildTasteProfile, rankSuggestions, sameEdition, suggestionId } from '../recommendations';
+import { buildTasteProfile, recommendationKey, rankSuggestions, sameEdition, suggestionId } from '../recommendations';
 import { searchBookMetadataPage } from '../bookMetadata';
 import { categoryLabel } from '../genres';
 import { displayValue } from '../i18n';
@@ -9,7 +9,7 @@ import { mutateLocal } from '../native/localDb';
 import { prepareSuggestionNotification } from '../native/suggestions';
 import EditionDetails from './modals/EditionDetails';
 
-const CACHE = 'bwise-suggested-books-v1';
+const CACHE = 'bwise-suggested-books-v2';
 const WEEK = 7 * 86400000;
 function readCache() {
   try { return JSON.parse(localStorage.getItem(CACHE)) || {}; } catch { return {}; }
@@ -20,7 +20,7 @@ export default function SuggestedBooks({ host, onFeed, data, onUpdated, onLibrar
   const l = (en,mr,hi) => language === 'mr' ? mr : language === 'hi' ? hi : en;
   const likes=data.config?.suggestionLikes || [];
   const profile = buildTasteProfile(data.books, data.readingCompletions || [], data.wishlist, language,data.config?.user_preferences,likes);
-  const signature = JSON.stringify({profile,owned:[...data.books,...data.wishlist,...likes].map(suggestionId).sort(),stages:data.books.map(book=>[book.id,book.readingStatus]),history:data.readingCompletions});
+  const signature = recommendationKey(data, language);
   const [batch,setBatch] = useState([]);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
@@ -45,20 +45,25 @@ export default function SuggestedBooks({ host, onFeed, data, onUpdated, onLibrar
     async function load() {
       setBusy(true); setMessage('');
       try {
-        const likes=data.config?.suggestionLikes || [];
-  const {profile} = JSON.parse(signature);
+        const { profile } = JSON.parse(signature);
         const query = profile.primaryGenre || profile.topAuthor || 'fiction';
-        let offset = 0, pool = [], picks = [];
-        for (let page = 0; page < 3 && picks.length < 5; page++) {
-          const result = await searchBookMetadataPage(page===1 && profile.secondaryGenre ? profile.secondaryGenre : query,page===1 && profile.secondaryGenre ? 0 : offset,profile.preferredLanguage);
+        const queries = [...new Set([query, profile.secondaryGenre].filter(Boolean))];
+        const pool = [];
+        let picks = [];
+        for (const term of queries) {
+          const { books, hasMore } = await searchBookMetadataPage(term, 0, profile.preferredLanguage);
           if (!active) return;
-          pool.push(...result.books);
-          picks = rankSuggestions(pool,profile,exclude,dismissed);
-          offset = result.hasMore ? offset+8 : 0;
-          if (!offset) break;
+          pool.push(...books);
+          picks = rankSuggestions(pool, profile, exclude, dismissed);
+          if (picks.length < 5 && hasMore) {
+            const next = await searchBookMetadataPage(term, 8, profile.preferredLanguage);
+            if (!active) return;
+            pool.push(...next.books);
+            picks = rankSuggestions(pool, profile, exclude, dismissed);
+          }
         }
         if (!picks.length && available.length) return;
-        const next = {books:picks,lastSuggestedAt:Date.now(),preferenceSignature:signature,nextOffset:offset};
+        const next = {books:picks,lastSuggestedAt:Date.now(),preferenceSignature:signature};
         try { localStorage.setItem(CACHE,JSON.stringify(next)); } catch { /* The current batch still works. */ }
         setBatch(previous => [...previous.filter(b=>added.current.has(suggestionId(b))),...picks].slice(0,5));
       } catch { if (active) setMessage('offline'); }
@@ -75,16 +80,18 @@ export default function SuggestedBooks({ host, onFeed, data, onUpdated, onLibrar
       added.current.add(suggestionId(book));
       await onWishlist(book);
       setPreview(null);
-    } catch { setMessage('saveError'); }
+    } catch { added.current.delete(suggestionId(book));setMessage('saveError'); }
     finally { saving.current = false; }
   }
-  const visible = batch.filter(b => !data.books.some(x=>sameEdition(x,b)) &&
+  const visible = batch.filter(b => !likes.some(x=>sameEdition(x,b)) &&
+    !data.config?.dismissedSuggestionIds?.includes(suggestionId(b)) &&
+    !data.books.some(x=>sameEdition(x,b)) &&
     (added.current.has(suggestionId(b)) || !data.wishlist.some(x=>sameEdition(x,b))));
   useEffect(()=>{
     const candidates=visible.filter(book=>!likes.some(liked=>sameEdition(book,liked))&&!data.wishlist.some(item=>sameEdition(book,item)));
     onFeed(candidates);
-    if(!busy) prepareSuggestionNotification(candidates,language).catch(()=>{});
-  },[batch,signature,busy,language]);
+    prepareSuggestionNotification(candidates,language).catch(()=>{});
+  },[batch,signature,language]);
   async function like(book) {
     try { onUpdated(await mutateLocal('toggleSuggestionLike',[book])); }
     catch {setMessage('saveError');}
