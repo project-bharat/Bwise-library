@@ -13,6 +13,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, online
   const l=(en,mr,hi)=>language==='mr'?mr:language==='hi'?hi:en;
   const [searchField,setSearchField]=useState('title');
   const [advanced,setAdvanced]=useState(false);
+  const [appliedField,setAppliedField]=useState('');
   const [offset,setOffset]=useState(0);
   const [hasMore,setHasMore]=useState(false);
   const [moreBusy,setMoreBusy]=useState(false);
@@ -29,8 +30,8 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, online
   const reference = exact[0];
   const related = query ? inventory.filter(book => reference
     ? isbn13(book.isbn) !== edition && fold(book.title) === fold(reference.title) && fold(book.author) === fold(reference.author)
-    : !edition && (!advanced?[book.title,book.subtitle,book.author]:searchField==='author'?[book.author]:[book.title,book.subtitle]).some(text => fold(text).includes(fold(query)))) : [];
-  async function check(value, barcode = false, field = searchField) {
+    : !edition && (!appliedField?[book.title,book.subtitle,book.author]:appliedField==='author'?[book.author]:[book.title,book.subtitle]).some(text => fold(text).includes(fold(query)))) : [];
+  async function check(value, barcode = false, field = '') {
     const id = ++searchId.current;
     setOnline({ status: '', books: [] }); setOffset(0); setHasMore(false); setMoreBusy(false);
     setInput(value);
@@ -41,6 +42,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, online
     const term = value.trim();
     setError('');
     setQuery(term);
+    setAppliedField(field);
     if (!term) return;
     setOnline({ status: 'loading', books: [] });
     try {
@@ -52,7 +54,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, online
   }
   async function loadMore() {
     const id=searchId.current; setMoreBusy(true);
-    try { const page=await searchBookMetadataPage(query,offset+8,undefined,advanced?searchField:undefined);
+    try { const page=await searchBookMetadataPage(query,offset+8,undefined,appliedField);
       if(id===searchId.current){setOnline(old=>({...old,status:'',books:unique([...old.books,...page.books])}));setOffset(offset+8);setHasMore(page.hasMore);}
     } catch { if(id===searchId.current)setOnline(old=>({...old,status:'offline'})); }
     finally {if(id===searchId.current)setMoreBusy(false);}
@@ -89,9 +91,22 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, online
         </form>
         {canScan&&<button type="button" disabled={scanning} onClick={()=>scan()} className="w-12 rounded-xl bg-forest text-white" aria-label={t('shelf.scan')}><i className="fa-solid fa-barcode"/></button>}
       </div>
-      <div className="mt-1 text-right"><button type="button" aria-expanded={advanced} className="p-2 text-xs font-bold" onClick={()=>setAdvanced(value=>!value)}><i className="fa-solid fa-sliders mr-1"/>{l('Advance search','प्रगत शोध','उन्नत खोज')}</button></div>
-      {advanced&&<div className="flex items-center gap-2 text-xs">{l('Search by:','शोध:','खोजें:')}
-        <div className="flex rounded-full bg-forest p-[3px]">{[['title',l('Title','शीर्षक','शीर्षक')],['author',t('legacy.Author')]].map(([field,label])=><button type="button" key={field} aria-pressed={searchField===field} className={'rounded-full px-3 py-1 '+(searchField===field?'bg-teal-50 font-bold text-forest':'text-[#a9c7bf]')} onClick={()=>{setSearchField(field);if(input.trim())check(input,false,field);}}>{label}</button>)}</div></div>}
+      <div className={'shelf-advanced-row ' + (advanced ? 'is-expanded' : '')}>
+        <button type="button" aria-expanded={advanced} aria-controls="shelf-search-scope" className="shelf-advanced-trigger" onClick={()=>setAdvanced(value=>!value)}>
+          <i aria-hidden="true" className="fa-solid fa-sliders"/>{l('Advance search','प्रगत शोध','उन्नत खोज')}
+        </button>
+        {advanced && <div id="shelf-search-scope" className="shelf-search-scope">
+          <span>{l('Search by:','शोध:','खोजें:')}</span>
+          <div className="shelf-segment" role="group" aria-label={l('Search by','शोध','खोजें')}>
+            {[['title',l('Title','शीर्षक','शीर्षक')],['author',t('legacy.Author')]].map(([field,label])=>(
+              <button type="button" key={field} aria-pressed={searchField===field} onClick={()=>{
+                setSearchField(field);
+                if(input.trim()) check(input,false,field);
+              }}>{label}</button>
+            ))}
+          </div>
+        </div>}
+      </div>
     </div>
     {error&&<p role="alert" className="rounded-xl bg-rose-50 p-3">{t('shelf.'+error)}</p>}
     {query&&<section className="space-y-2"><h2 className="font-black">{l('In your library','तुमच्या ग्रंथालयात','आपकी लाइब्रेरी में')} ({local.length})</h2>
@@ -100,7 +115,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, online
     </section>}
     {online.status&&<p role="status" className="rounded-xl bg-teal-50 p-3 text-sm font-bold">{online.status==='loading'?<><i className="fa-solid fa-spinner fa-spin mr-2"/>{l('Searching for book data...','पुस्तकाची माहिती शोधत आहे...','पुस्तक की जानकारी खोज रहे हैं...')}</>:t('meta.'+online.status)}</p>}
     {online.books.length>0&&<section><h2 className="font-bold">{l('Found online','ऑनलाइन सापडले','ऑनलाइन मिले')}</h2>
-      <EditionResults key={query+searchField} books={online.books} inventory={inventory} wishlist={wishlist} onWishlist={onWishlist} likes={likes} onLike={onLike} onSelect={add} selectLabel={l('Add to collection','संग्रहात जोडा','संग्रह में जोड़ें')}/>
+      <EditionResults key={query+appliedField} books={online.books} inventory={inventory} wishlist={wishlist} onWishlist={onWishlist} likes={likes} onLike={onLike} onSelect={add} selectLabel={l('Add to collection','संग्रहात जोडा','संग्रह में जोड़ें')}/>
       {hasMore&&<button type="button" disabled={moreBusy} onClick={loadMore} className="ml-auto block min-h-11 pt-3 font-bold text-teal-800 hover:underline disabled:opacity-50">{moreBusy?l('Loading...','लोड होत आहे...','लोड हो रहा है...'):l('Load More','आणखी पहा','और देखें')}</button>}
     </section>}
   </section>;

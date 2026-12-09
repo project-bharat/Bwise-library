@@ -4,6 +4,7 @@
     "save": "Save Reader"
   },
   "notificationPage": {
+    "suggestions": "Book Suggestions",
     "permission": "Turn on notifications for reading reminders, overdue loans, and book suggestions.",
     "enable": "Turn on Notifications",
     "reminders": "Reading Reminders",
@@ -27,7 +28,7 @@
     "notifications": "Notifications",
     "notificationsDetail": "Remind you when books are due.",
     "contacts": "Contacts",
-    "contactsDetail": "Choose a reader from your device contacts.",
+    "contactsDetail": "Suggest reader names and phone numbers as you type.",
     "camera": "Camera",
     "cameraDetail": "Scan ISBN barcodes.",
     "continue": "Continue",

@@ -314,3 +314,29 @@ html:has(.edition-details-dialog[open]) {overflow:hidden}
 .restore-confirmation::backdrop { background: #10262496; backdrop-filter: blur(4px); }
 html:has(.restore-confirmation[open]) { overflow: hidden; }
 #appHeader > div:last-child > button { min-width: 36px; min-height: 44px; }
+
+.shelf-advanced-row {display:flex;align-items:center;justify-content:flex-end;gap:clamp(.25rem,3vw,.875rem);margin-top:.375rem;color:#183531;font-size:.75rem}
+.shelf-advanced-row.is-expanded {justify-content:flex-start}
+.shelf-advanced-trigger {display:inline-flex;align-items:center;gap:.3rem;min-height:40px;text-align:start;font-weight:800}
+.shelf-search-scope {display:flex;align-items:center;gap:.375rem;flex:none;white-space:nowrap}
+.shelf-segment {display:inline-flex;padding:3px;border-radius:999px;background:#183531;color:#c1d9d4}
+.shelf-segment button {min-height:24px;padding:2px clamp(.4rem,2vw,.75rem);border-radius:999px}
+.shelf-segment button[aria-pressed=true] {background:#ebf5f2;color:#122926;font-weight:800}
+.shelf-advanced-trigger:focus-visible,.shelf-segment button:focus-visible {outline:2px solid #148677;outline-offset:2px}
+
+.notification-permission {display:grid;grid-template-columns:auto 1fr;gap:.75rem;padding:1rem;border-radius:14px;background:linear-gradient(110deg,#122926,#1e7e72);color:white;box-shadow:0 3px 10px #12292624}
+.notification-permission-icon {display:grid;place-items:center;width:2.5rem;height:2.5rem;background:#ffffff24;border:1px solid #ffffff4d;border-radius:50%}
+.notification-permission .notification-action {margin-top:.75rem}
+.notification-card {border:1px solid #dcebe6;border-radius:14px;background:white;box-shadow:0 2px 7px #12292610}
+.notification-reminders-header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding:.65rem .75rem;background:#d8f3ec}
+.notification-section-title,.notification-reminders-header h2 {display:flex;align-items:center;gap:.45rem;font-size:.8125rem;font-weight:900;text-transform:uppercase}
+.notification-reminder-row {display:flex;align-items:center;gap:.75rem;padding:.65rem .75rem;border-top:1px solid #e4efec}
+.notification-time {display:inline-flex;align-items:center;gap:.3rem;margin-top:.2rem;padding:.125rem .375rem;border-radius:4px;background:#d8f3ec;font-size:.75rem}
+.notification-action {display:inline-flex;align-items:center;justify-content:center;gap:.35rem;min-height:36px;padding:.35rem .7rem;border:1px solid #b8d2ca;border-radius:999px;background:#ebf5f2;color:#183531;font-size:.8125rem;font-weight:750}
+.notification-action-primary {background:#183531;border-color:#183531;color:white}
+.notification-toggle {appearance:none;position:relative;flex:none;width:2.75rem;height:1.55rem;border-radius:999px;background:#657d77;cursor:pointer}
+.notification-toggle::after {content:"";position:absolute;inset:.18rem auto .18rem .18rem;width:1.19rem;border-radius:50%;background:white;transition:transform .16s ease}
+.notification-toggle:checked {background:#1e7e72}
+.notification-toggle:checked::after {transform:translateX(1.2rem)}
+.notification-toggle:focus-visible,.notification-action:focus-visible {outline:2px solid #148677;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.notification-toggle::after{transition:none}}
