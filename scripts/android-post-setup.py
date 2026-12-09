@@ -4,7 +4,7 @@
  - stamps versionCode / versionName into android/app/build.gradle
 Usage: python scripts/android-post-setup.py <versionCode> <versionName>
 """
-import re, sys, os, shutil
+import json, re, sys, os, shutil
 from xml.sax.saxutils import escape
 from PIL import Image
 
@@ -96,7 +96,11 @@ if os.path.isfile(strings_path):
     strings_xml = open(strings_path, encoding='utf-8').read()
 else:
     strings_xml = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+with open(os.path.join(ROOT, '..', '..', 'capacitor.config.json'), encoding='utf-8') as config_file:
+    app_label = escape(json.load(config_file)['appName'])
 shortcut_strings = {
+    'app_name': app_label,
+    'title_activity_main': app_label,
     'default_web_client_id': escape(os.getenv('GOOGLE_WEB_CLIENT_ID', '')),
     'play_internal_test': 'true' if os.getenv('BWISE_PLAY_INTERNAL_TEST') == 'true' else 'false',
     'play_subscription_id': escape(os.getenv('PLAY_SUBSCRIPTION_ID', '')),
@@ -110,7 +114,7 @@ shortcut_strings = {
     'shortcut_add_wishlist_long': 'Add a book to your wishlist'
 }
 for key, value in shortcut_strings.items():
-    if key == 'default_web_client_id' or key.startswith('play_'):
+    if key in ('app_name', 'title_activity_main', 'default_web_client_id') or key.startswith('play_'):
         strings_xml = re.sub(rf'<string name="{re.escape(key)}">.*?</string>\s*', '', strings_xml)
     if f'<string name="{key}">' not in strings_xml:
         strings_xml = strings_xml.replace('</resources>', f'    <string name="{key}">{value}</string>\n</resources>')

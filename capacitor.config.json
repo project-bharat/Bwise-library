@@ -1,6 +1,6 @@
 {
   "appId": "com.bharatrasve.bwiselibrary",
-  "appName": "B-wise Library",
+  "appName": "Bwise Library",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"

@@ -59,18 +59,63 @@ export default function FirstRunSetup({ step, onChooseLanguage, onPreferences, o
   }
 
   if (step === 'preferences') {
-    const genreOptions=[['Novel','book'],['Folklore & Mythology','landmark'],['Philosophy & Psychology','brain'],['Biography','user'],['Science & Technology','flask'],['History','clock'],['Poetry','feather']];
-    const toggle=(value,set)=>set(items=>items.includes(value)?items.filter(item=>item!==value):[...items,value]);
-    return <section className="edition-screen fixed inset-0 z-[90] flex flex-col bg-white">
-      <header className="edition-header p-4"><h1 className="font-black">{l('Your reading preferences','तुमच्या वाचनाच्या आवडी','आपकी पठन प्राथमिकताएँ')}</h1></header>
-      <div className="flex-1 overflow-y-auto p-4">
-        <h2 className="mb-2 font-bold">{l('Choose genres','प्रकार निवडा','शैलियाँ चुनें')}</h2>
-        <div className="grid grid-cols-2 gap-2">{genreOptions.map(([genre,icon])=><button type="button" key={genre} aria-pressed={genres.includes(genre)} className="grid min-h-16 place-items-center gap-1 rounded-xl bg-white p-2 text-sm font-bold aria-pressed:bg-teal-100" onClick={()=>toggle(genre,setGenres)}><i className={'fa-solid fa-'+icon}/>{categoryLabel(genre,language)}</button>)}</div>
-        <h2 className="mb-2 mt-5 font-bold">{l('Preferred book languages','पुस्तकांच्या आवडीच्या भाषा','किताबों की पसंदीदा भाषाएँ')}</h2>
-        <div className="flex flex-wrap gap-2">{[['English','en'],['Marathi','mr'],['Hindi','hi']].map(([value,code])=><button key={value} type="button" aria-pressed={languages.includes(value)} className="search-shortcut aria-pressed:bg-teal-100" onClick={()=>toggle(value,setLanguages)}>{LANGUAGE_LABELS[code]}</button>)}</div>
-      </div>
-      <footer className="p-4 pb-[calc(1rem+var(--safe-bottom))]"><button className="edition-submit w-full" type="button" onClick={()=>onPreferences({genres,languages})}>{t('setup.continue')}</button></footer>
-    </section>;
+    const genreOptions = [
+      ['Novel', 'book'],
+      ['Folklore & Mythology', 'landmark'],
+      ['Philosophy & Psychology', 'brain'],
+      ['Biography', 'user'],
+      ['Science & Technology', 'flask'],
+      ['History', 'clock'],
+      ['Poetry', 'feather'],
+    ];
+    const languageOptions = [['English', 'en'], ['Marathi', 'mr'], ['Hindi', 'hi']];
+    const toggle = (value, set) => set(items =>
+      items.includes(value) ? items.filter(item => item !== value) : [...items, value]);
+
+    return (
+      <section className="reading-preferences edition-screen fixed inset-0 z-[90] flex flex-col bg-white" aria-labelledby="preferences-title">
+        <header className="reading-preferences-header">
+          <div className="reading-preferences-width">
+            <span className="reading-preferences-icon" aria-hidden="true">
+              <i className="fa-solid fa-book-open"/><i className="fa-solid fa-star"/>
+            </span>
+            <h1 id="preferences-title">{l('Your reading preferences', 'तुमच्या वाचनाच्या आवडी', 'आपकी पठन प्राथमिकताएँ')}</h1>
+          </div>
+        </header>
+        <div className="reading-preferences-scroll">
+          <div className="reading-preferences-width">
+            <h2 id="preferences-genres">{l('Choose genres', 'प्रकार निवडा', 'शैलियाँ चुनें')}</h2>
+            <div className="preference-genres" role="group" aria-labelledby="preferences-genres">
+              {genreOptions.map(([genre, icon]) => (
+                <button type="button" key={genre} aria-pressed={genres.includes(genre)}
+                  onClick={() => toggle(genre, setGenres)} className="preference-genre">
+                  {genres.includes(genre) && <i aria-hidden="true" className="preference-genre-check fa-solid fa-circle-check"/>}
+                  <i aria-hidden="true" className={'preference-genre-icon fa-solid fa-' + icon}/>
+                  <span>{categoryLabel(genre, language)}</span>
+                </button>
+              ))}
+            </div>
+            <h2 id="preferences-languages">{l('Preferred book languages', 'पुस्तकांच्या आवडीच्या भाषा', 'किताबों की पसंदीदा भाषाएँ')}</h2>
+            <div className="preference-languages" role="group" aria-labelledby="preferences-languages">
+              {languageOptions.map(([value, code]) => (
+                <button type="button" key={value} lang={code} aria-pressed={languages.includes(value)}
+                  onClick={() => toggle(value, setLanguages)} className="preference-language">
+                  {languages.includes(value) && <i aria-hidden="true" className="fa-solid fa-check"/>}
+                  {LANGUAGE_LABELS[code]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <footer className="reading-preferences-footer">
+          <div className="reading-preferences-width">
+            <button type="button" className="preference-continue" onClick={() => onPreferences({ genres, languages })}>
+              {l('Continue', 'पुढे जा', 'आगे बढ़ें')}<i aria-hidden="true" className="fa-solid fa-arrow-right"/>
+            </button>
+          </div>
+        </footer>
+      </section>
+    );
   }
 
   if (step === 'tour' || step === 'quick') {

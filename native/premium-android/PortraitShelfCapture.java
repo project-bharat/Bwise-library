@@ -87,7 +87,7 @@ public class PortraitShelfCapture extends CaptureActivity {
             public void onTorchOff(){torchOn=false;torch.setBackground(shape(0x1fffffff,26));}
         });
         root.addView(new View(this),new LinearLayout.LayoutParams(1,0,1));
-        ImageView brand=new ImageView(this); brand.setImageResource(R.drawable.scanner_brand); brand.setScaleType(ImageView.ScaleType.FIT_CENTER); brand.setContentDescription("B-wise Library"); root.addView(brand,new LinearLayout.LayoutParams(dp(160),dp(42)));
+        ImageView brand=new ImageView(this); brand.setImageResource(R.drawable.scanner_brand); brand.setScaleType(ImageView.ScaleType.FIT_CENTER); brand.setContentDescription("Bwise Library"); root.addView(brand,new LinearLayout.LayoutParams(dp(160),dp(42)));
         return scanner;
     }
     private ImageButton addAction(LinearLayout parent,int icon,String title,View.OnClickListener click){

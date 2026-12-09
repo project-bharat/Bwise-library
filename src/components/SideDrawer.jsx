@@ -83,7 +83,7 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
           </div>
         </div>
         <div className="shrink-0 p-3.5 pb-[calc(.875rem+var(--safe-bottom))] border-t border-white/10 text-center select-none flex flex-col items-center justify-center bg-gradient-to-r from-[#033636] via-[#047372] to-[#052626]">
-          <div className="mb-2"><SupportDeveloper compact /></div>          <img src="/horizontal-logo.png" alt={t('legacy.B-wise Library')} className="w-36 max-w-full h-auto max-h-10 object-contain mb-2" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          <div className="mb-2"><SupportDeveloper compact /></div>          <img src="/horizontal-logo.png" alt={t('legacy.Bwise Library')} className="w-36 max-w-full h-auto max-h-10 object-contain mb-2" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
           <p className="text-[8px] font-black text-white/75 tracking-widest mb-1.5 uppercase">DEVELOPED BY - BHARAT RASVE © 2026</p>
           <div className="flex items-center space-x-2">
             <button onClick={onCallDeveloper} className="w-8 h-8 flex items-center justify-center text-base text-sand hover:text-white active:scale-95 transition-colors" title={t('legacy.Call Developer')}>
