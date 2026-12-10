@@ -6,10 +6,24 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
 final class PlayPremium {
-    static final String SUBSCRIPTION = "bwise_premium";
-    static final String MONTHLY = "monthly";
-    static final String YEARLY = "yearly";
-    static final String LIFETIME = "bwise_premium_lifetime";
+    static String setupError(Context context) {
+        if (!"true".equals(context.getString(R.string.play_internal_test))) return "billingTestOnly";
+        if (Arrays.asList(R.string.play_subscription_id,R.string.play_monthly_id,R.string.play_yearly_id,R.string.play_lifetime_id)
+            .stream().anyMatch(id -> context.getString(id).trim().isEmpty())) return "billingProductsMissing";
+        if (!"com.android.vending".equals(
+            playInstaller(context))) return "billingPlayInstall";
+        return "";
+    }
+
+    private static String playInstaller(Context context) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30)
+                return context.getPackageManager().getInstallSourceInfo(context.getPackageName()).getInstallingPackageName();
+            return context.getPackageManager().getInstallerPackageName(context.getPackageName());
+        } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+            return null;
+        }
+    }
 
     static BillingClient client(Context context, PurchasesUpdatedListener listener) {
         return BillingClient.newBuilder(context).setListener(listener)
@@ -46,9 +60,9 @@ final class PlayPremium {
         return result;
     }
 
-    static boolean entitled(Purchase purchase) {
+    static boolean entitled(Context context, Purchase purchase) {
         return purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED
-            && (purchase.getProducts().contains(SUBSCRIPTION) || purchase.getProducts().contains(LIFETIME));
+            && (purchase.getProducts().contains(context.getString(R.string.play_subscription_id)) || purchase.getProducts().contains(context.getString(R.string.play_lifetime_id)));
     }
 
     static CompletableFuture<Boolean> acknowledge(BillingClient client, Purchase purchase) {
@@ -63,7 +77,8 @@ final class PlayPremium {
         return result;
     }
 
-    static CompletableFuture<Boolean> active(BillingClient client) {
+    static CompletableFuture<String> active(Context context, BillingClient client) {
+        if (!setupError(context).isEmpty()) return CompletableFuture.completedFuture("");
         return purchases(client, BillingClient.ProductType.SUBS)
             .thenCombine(purchases(client, BillingClient.ProductType.INAPP), (subscriptions, products) -> {
                 List<Purchase> all = new ArrayList<>(subscriptions);
@@ -73,10 +88,11 @@ final class PlayPremium {
             .thenCompose(items -> {
                 List<CompletableFuture<Boolean>> acknowledgements = new ArrayList<>();
                 for (Purchase purchase : items) {
-                    if (entitled(purchase)) acknowledgements.add(acknowledge(client, purchase));
+                    if (entitled(context,purchase)) acknowledgements.add(acknowledge(client, purchase));
                 }
                 return CompletableFuture.allOf(acknowledgements.toArray(new CompletableFuture<?>[0]))
-                    .thenApply(ignored -> !acknowledgements.isEmpty());
+                    .thenApply(ignored -> acknowledgements.isEmpty() ? "" : items.stream().anyMatch(purchase ->
+                        entitled(context,purchase) && purchase.getProducts().contains(context.getString(R.string.play_lifetime_id))) ? "lifetime" : "subscription");
             });
     }
 

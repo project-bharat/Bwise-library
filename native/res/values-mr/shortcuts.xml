@@ -1,0 +1,7 @@
+<resources>
+    <string name="shortcut_add_book">पुस्तक जोडा</string>
+    <string name="shortcut_add_wishlist">इच्छासूचीत जोडा</string>
+    <string name="shortcut_scan_isbn">ISBN स्कॅन करा</string>
+    <string name="shortcut_add_book_long">पुस्तक जोडा</string>
+    <string name="shortcut_add_wishlist_long">इच्छासूचीत जोडा</string>
+</resources>

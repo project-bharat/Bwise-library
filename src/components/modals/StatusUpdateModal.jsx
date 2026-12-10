@@ -1,11 +1,30 @@
-import { displayValue } from '../../i18n';
+import { displayValue, formatLocaleDate, getLanguage } from '../../i18n';
 import { categoryLabel } from '../../genres';
 import React, { useState, useEffect } from 'react';
 import { formatDisplayDate, getLocalDateKey } from '../../utils';
 import { useTranslation } from '../../i18n/useTranslation';
 import { libraryApi } from '../../native/libraryApi';
 
+function JourneyDate({label, value, onChange}) {
+  const date = value && new Date(value + 'T12:00:00');
+  const formatted = date && Number.isFinite(date.getTime())
+    ? formatLocaleDate(date, { day: '2-digit', month: 'short', year: 'numeric' })
+    : '—';
+  return <label className="min-w-0">
+    <span className="text-[10px] font-bold text-stone-600">{label}</span>
+    <span className="relative flex min-h-12 items-center justify-between gap-1 rounded-xl border border-sand/60 bg-white px-2 text-sm focus-within:ring-2 focus-within:ring-teal-700">
+      <span aria-hidden="true">{getLanguage() === 'en' ? formatted.replace(/ /g, '-') : formatted}</span>
+      <i aria-hidden="true" className="fa-regular fa-calendar"/>
+      <input type="date" aria-label={label} value={value} onChange={e=>onChange(e.target.value)}
+        onClick={e=>{try { e.currentTarget.showPicker?.(); } catch { /* Native input retains its default picker. */ }}}
+        className="absolute inset-0 h-full w-full opacity-0"/>
+    </span>
+  </label>;
+}
+
 // DIALOG 2: EDIT STATUS & CUSTODY ONLY (Metadata Locked Read-Only)
+import EditionCover from "../EditionCover";
+
 export default function StatusUpdateModal({ book, people, config, onAddReader, onClose, onSuccess }) {
   const { t } = useTranslation();
   const borrowed = /^borrowed from (friend|library)$/i.test(book.initialStatus || '');
@@ -26,6 +45,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
 
   const [currentStatus, setCurrentStatus] = useState(computeCustody());
   const [personStatus, setPersonStatus] = useState(book.personStatus || (isLentInitially ? 'Holding' : 'Returned'));
+  const [journeyNote, setJourneyNote] = useState('');
   const [eventDate, setEventDate] = useState(getLocalDateKey);
   const [promiseReturnDate, setPromiseReturnDate] = useState(book.promiseReturnDate || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -69,7 +89,8 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
 
     setIsSubmitting(true);
     const payload = {
-      ...book,
+      id: book.id,
+      journeyNote: journeyNote.trim(),
       readingStatus,
       currentStatus,
       lender,
@@ -100,29 +121,30 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
   ].filter(Boolean)));
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2.5">
-      <div className="bg-white w-full max-w-sm rounded-xl p-3.5 shadow-2xl border border-sand/40 max-h-[90dvh] overflow-y-auto">
-        <div className="flex justify-between items-center border-b border-sand/40 pb-1.5 mb-2">
-          <h2 className="text-xs font-black uppercase text-forest tracking-wide">{t('legacy.Update Status & Journey')}</h2>
-          <button onClick={onClose} className="text-stone-400 hover:text-stone-700 p-1" title={`${t('legacy.Close')} (Esc)`}><i className="fa-solid fa-xmark text-sm"></i></button>
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center pt-[var(--safe-top)]">
+      <div className="permissions-sheet bg-white w-full max-w-lg rounded-t-3xl px-5 pt-5 pb-[calc(1.25rem+var(--safe-bottom))] shadow-2xl max-h-[94dvh] overflow-y-auto">
+        <div className="modal-teal-header -mx-5 -mt-5 mb-4 rounded-t-3xl">
+          <div className="min-w-0"><h2 className="text-lg font-black">{t('legacy.Update Status & Journey')}</h2></div>
+          <button onClick={onClose} type="button" title={`${t('legacy.Close')} (Esc)`}><i className="fa-solid fa-xmark text-sm"></i></button>
         </div>
 
         {/* Read-Only Book Identity Card (Title, Author, In-Date, Price Not Editable Here) */}
-        <div className="bg-forest text-white p-2.5 rounded-lg mb-2.5">
+        <div className="bg-forest text-white p-4 rounded-xl mb-4 flex min-h-24 items-center gap-3"><div className="min-w-0 flex-1">
           <p className="text-[10px] text-sand/80 font-bold uppercase tracking-wider">{categoryLabel(book.category)} • {displayValue(book.language)}</p>
           <h3 className="font-extrabold text-xs text-white truncate leading-tight mt-0.5">{book.title}</h3>
-          <p className="text-[9.5px] text-sand/90 mt-0.5">{t('legacy.By')} {book.author || t('legacy.Unknown')} • ₹{book.amount || 0} • {formatDisplayDate(book.bookInDate)}</p>
+          <p className="text-[9.5px] text-sand/90 mt-0.5">{t('legacy.By')} {book.author || t('legacy.Unknown')} • ₹{book.amount || 0} • {formatDisplayDate(book.bookInDate)}</p></div>
+          <div className="grid h-20 w-14 shrink-0 place-items-center rounded bg-white/10"><EditionCover isbn={book.isbn} coverData={book.coverData} /></div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-2 text-xs">
+        <form onSubmit={handleSubmit} className="space-y-4 text-sm">
           {/* READING STAGE & CURRENT CUSTODY */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Reading Stage')}</label>
+              <label className="text-[10px] font-bold uppercase text-stone-500">{t('legacy.Reading Stage')}</label>
               <select
                 value={readingStatus}
                 onChange={e => setReadingStatus(e.target.value)}
-                className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 font-bold text-xs text-forest"
+                className="w-full min-h-12 bg-alabaster border border-sand/60 rounded-xl px-3 py-2 font-bold text-sm text-forest"
               >
                 <option value="WISHLISTED">{t('legacy.WISHLISTED (Want to Read)')}</option>
                 <option value="UNREAD">{t('legacy.UNREAD')}</option>
@@ -131,11 +153,11 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
               </select>
             </div>
             <div>
-              <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Current Status')}</label>
+              <label className="text-[10px] font-bold uppercase text-stone-500">{t('legacy.Current Status')}</label>
               <select
                 value={currentStatus}
                 onChange={e => setCurrentStatus(e.target.value)}
-                className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 font-bold text-xs text-forest"
+                className="w-full min-h-12 bg-alabaster border border-sand/60 rounded-xl px-3 py-2 font-bold text-sm text-forest"
               >
                 {isToPerson ? (
                   <>
@@ -162,14 +184,14 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
             </select>
           </label>}
           {/* LOCATION & BORROWER */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Location')}</label>
+              <label className="text-[10px] font-bold uppercase text-stone-500">{t('legacy.Location')}</label>
               <select
                 value={location}
                 onChange={e => handleLocationChange(e.target.value)}
                 disabled={currentStatus === 'RETURNED'}
-                className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 font-bold text-xs text-forest"
+                className="w-full min-h-12 bg-alabaster border border-sand/60 rounded-xl px-3 py-2 font-bold text-sm text-forest"
               >
                 {availableLocations.map(item => (
                   <option key={item} value={item}>
@@ -179,7 +201,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
               </select>
             </div>
             <div>
-              <div className="flex items-center justify-between gap-1"><label className="text-[8px] font-black uppercase text-stone-500">{t('legacy.Borrower Person')}</label><button type="button" onClick={onAddReader} className="text-[8px] font-black text-forest bg-sand/40 rounded px-1.5 py-0.5 whitespace-nowrap"><i className="fa-solid fa-plus mr-1"></i>{t('legacy.Add Reader')}</button></div>
+              <div className="flex items-center justify-between gap-1 pb-2"><label className="text-[10px] font-bold uppercase text-stone-500">{t('legacy.Borrower Person')}</label><button type="button" onClick={()=>onAddReader(name=>{setPerson(name);setLocation('To Person');setCurrentStatus('LENT');setPersonStatus('Holding');})} className="text-[10px] font-bold text-forest bg-sand/40 rounded px-1.5 py-0.5 whitespace-nowrap"><i className="fa-solid fa-plus mr-1"></i>{t('legacy.Add Reader')}</button></div>
               <select
                 value={person}
                 disabled={currentStatus === 'RETURNED'}
@@ -191,7 +213,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
                     setPersonStatus('Holding');
                   }
                 }}
-                className="w-full bg-alabaster border border-sand/60 rounded px-2 py-1 font-bold text-xs text-forest"
+                className="w-full min-h-12 bg-alabaster border border-sand/60 rounded-xl px-3 py-2 font-bold text-sm text-forest"
               >
                 <option value="">{t('values.Select reader')}</option>
                 {(people || []).filter(reader => !borrowed || reader.name !== lender).map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
@@ -200,13 +222,14 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
           </div>
 
           {/* PERSON STATUS: Allows marking a holding book as RETURNED */}
+          <div className="grid grid-cols-2 gap-4">
           {(isToPerson || person || book.person) && (
-            <div className="p-1.5 bg-sand/20 rounded border border-sand/40 flex items-center justify-between">
-              <label className="text-[8px] font-black uppercase text-forest">{t('legacy.Person Status:')}</label>
+            <div className="min-w-0">
+              <label className="text-[10px] font-bold uppercase text-forest">{t('legacy.Person Status:')}</label>
               <select
                 value={personStatus}
                 onChange={e => handlePersonStatusChange(e.target.value)}
-                className="bg-white border border-sand/60 rounded px-2 py-0.5 text-xs font-black text-forest"
+                className="w-full min-h-12 rounded-xl border border-sand/60 bg-white px-2 text-sm text-forest"
               >
                 <option value="Holding">{t('legacy.Holding')}</option>
                 <option value="Returned">{t('legacy.Returned (Return to Shelf)')}</option>
@@ -218,22 +241,20 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
 
           {/* DATES */}
           {isToPerson && (
-            <div className="grid grid-cols-2 gap-2 p-1.5 bg-ochre/10 rounded border border-ochre/30">
-              <div>
-                <label className="text-[8px] font-bold text-stone-600">{t('legacy.Event / Lent Date')}</label>
-                <input type="date" value={eventDate} onChange={e => setEventDate(e.target.value)} className="w-full bg-white border border-sand/60 rounded p-1 text-[11px]" />
-              </div>
-              <div>
-                <label className="text-[8px] font-bold text-stone-600">{t('legacy.Promise Return')}</label>
-                <input type="date" value={promiseReturnDate} onChange={e => setPromiseReturnDate(e.target.value)} className="w-full bg-white border border-sand/60 rounded p-1 text-[11px]" />
-              </div>
-            </div>
+            <>
+              <JourneyDate label={t('legacy.Event / Lent Date')} value={eventDate} onChange={setEventDate}/>
+              <JourneyDate label={t('legacy.Promise Return')} value={promiseReturnDate} onChange={setPromiseReturnDate}/>
+            </>
           )}
 
-          <div className="pt-2 flex items-center space-x-2">
-            <button type="button" onClick={onClose} className="w-1/3 py-2 bg-stone-100 text-stone-700 font-bold rounded text-xs uppercase active:scale-95">{t('legacy.Cancel')}</button>
-            <button type="submit" disabled={isSubmitting} className="w-2/3 py-2 bg-forest text-alabaster font-black rounded text-xs uppercase tracking-wider active:scale-95 shadow">
-              {isSubmitting ? t('legacy.Saving...') : t('meta.save')}
+            <label className={isToPerson ? 'min-w-0' : 'col-span-2'}><span className="text-[10px] font-bold uppercase text-stone-500">{t('legacy.Notes')}</span>
+              <input value={journeyNote} onChange={event => setJourneyNote(event.target.value)} className="w-full min-h-12 rounded-xl border border-sand/60 bg-white px-2 text-sm" />
+            </label>
+          </div>
+          <div className="pt-4 flex items-center gap-3">
+            <button type="button" onClick={onClose} className="flex-1 min-h-12 bg-rose-50 text-rose-700 font-bold rounded-xl text-sm active:scale-95"><i className="fa-solid fa-xmark mr-2" aria-hidden="true" />{t('legacy.Cancel')}</button>
+            <button type="submit" disabled={isSubmitting} className="flex-1 min-h-12 bg-forest text-white font-bold rounded-xl text-sm active:scale-95 shadow">
+              <i className="fa-solid fa-check mr-2" aria-hidden="true" />{isSubmitting ? t('legacy.Saving...') : t('meta.save')}
             </button>
           </div>
         </form>

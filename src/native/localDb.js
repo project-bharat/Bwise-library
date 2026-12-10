@@ -1,4 +1,5 @@
-import { catalogCategories } from '../genres';
+import { sameEdition, suggestionId } from '../recommendations';
+import { catalogCategories, canonicalCategory, categoryLabel } from '../genres';
 import { mergeEditionTags } from '../editionFields';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
@@ -34,7 +35,7 @@ function normalizePayload(value) {
   const readingCompletions = Array.isArray(source.readingCompletions) ? source.readingCompletions.filter(item => item?.bookId != null) : [];
   const known = new Set(readingCompletions.map(item => String(item.bookId)));
   for (const book of books) {
-    if (!book?.id || known.has(String(book.id))) continue;
+    if (!book?.id || (book.copyGroup && String(book.copyGroup)!==String(book.id)) || known.has(String(book.id))) continue;
     const entry = book.journey?.find?.(item => isFinishedReading(item?.readingStatus || item?.newStatus) && /^\d{4}-\d{2}-\d{2}/.test(item.changeDate));
     if (entry || isFinishedReading(book.readingStatus)) {
       readingCompletions.push({ bookId: book.id, completedAt: entry?.changeDate.slice(0, 10) || '', legacy: !entry });
@@ -213,7 +214,7 @@ function nextId(prefix) {
 }
 
 function recordFinishedBook(payload, book, completedAt) {
-  const bookId = String(book.id || '');
+  const bookId = String(book.copyGroup || book.id || '');
   if (!bookId) return;
   const index = payload.readingCompletions.findIndex(item => String(item.bookId) === bookId);
   if (index >= 0) {
@@ -253,6 +254,7 @@ function rebuildPeople(payload) {
       title: book.title,
       author: book.author,
       category: book.category,
+      language: book.language,
       amount: book.amount,
       personStatus: book.personStatus || 'Holding',
       eventDate: book.eventDate,
@@ -274,6 +276,7 @@ function rebuildPeople(payload) {
       title: book.title,
       author: book.author,
       category: book.category,
+      language: book.language,
       amount: book.amount,
       personStatus: returned ? 'Returned' : 'Borrowed',
       eventDate: book.lenderReturnedAt || book.bookInDate,
@@ -315,11 +318,11 @@ async function mutateLocalNow(method, args = []) {
       return clone(rebuildPeople(payload));
 
     case 'saveBook': {
-      const book = { ...(value || {}) };
+      const { journeyNote = '', copyOf, ...book } = value || {};
       const index = payload.books.findIndex(item => String(item.id) === String(book.id) && book.id !== '');
       if (index >= 0) {
         const previous = payload.books[index];
-        const merged = { ...previous, ...book };
+        const merged = { ...previous, ...book, createdAt: previous.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
         const trackedFields = ['currentStatus', 'readingStatus', 'location', 'person', 'personStatus', 'promiseReturnDate', 'lender', 'lenderReturnedAt'];
         const changed = trackedFields.some(field =>
           String(previous[field] || '') !== String(merged[field] || '')
@@ -328,7 +331,7 @@ async function mutateLocalNow(method, args = []) {
         if (isFinishedReading(merged.readingStatus) && !isFinishedReading(previous.readingStatus)) {
           recordFinishedBook(payload, merged, merged.finishedAt || getLocalDateKey());
         }
-        if (changed) {
+        if (changed || journeyNote) {
           const today = getLocalDateKey();
           const reading = merged.readingStatus ? ` · Reading: ${merged.readingStatus}` : '';
           const borrower = merged.person ? ` · Reader: ${merged.person}` : '';
@@ -343,20 +346,47 @@ async function mutateLocalNow(method, args = []) {
             person: merged.person || '',
             personStatus: merged.personStatus || '',
             promiseReturnDate: merged.promiseReturnDate || '',
-            notes: `Updated status to ${merged.currentStatus || 'current stage'}${reading}${borrower}${due}`
+            notes: journeyNote || `Updated status to ${merged.currentStatus || 'current stage'}${reading}${borrower}${due}`
           });
+        }
+        if (previous.copyGroup && previous.readingStatus !== merged.readingStatus) {
+          for (const sibling of payload.books) {
+            if (sibling.id === previous.id || sibling.copyGroup !== previous.copyGroup) continue;
+            sibling.readingStatus = merged.readingStatus;
+            sibling.updatedAt = merged.updatedAt;
+            sibling.journey = [...(sibling.journey || []), {
+              journeyId: nextId('journey'), changeDate: merged.eventDate || getLocalDateKey(),
+              readingStatus: merged.readingStatus, newStatus: sibling.currentStatus,
+              location: sibling.location, person: sibling.person, lender: sibling.lender,
+              personStatus: sibling.personStatus, promiseReturnDate: sibling.promiseReturnDate
+            }];
+          }
         }
         payload.books[index] = { ...merged, journey };
       } else {
         book.id = book.id || nextId('book');
-        if (isFinishedReading(book.readingStatus)) recordFinishedBook(payload, book, book.finishedAt || getLocalDateKey());
+        if (copyOf) {
+          const original = payload.books.find(b => String(b.id) === String(copyOf));
+          if (!original) throw new Error('Original copy unavailable');
+          const group = original.copyGroup || original.id;
+          original.copyGroup = group;
+          original.copyNumber ||= 1;
+          const siblings = payload.books.filter(b => b.copyGroup === group);
+          book.copyGroup = group;
+          book.copyNumber = Math.max(...siblings.map(b => b.copyNumber || 1)) + 1;
+          book.readingStatus = original.readingStatus || 'UNREAD';
+        }
+        book.initialReadingStatus = book.readingStatus || 'UNREAD';
+        book.createdAt ||= new Date().toISOString();
+        book.updatedAt = new Date().toISOString();
+        if (!copyOf && isFinishedReading(book.readingStatus)) recordFinishedBook(payload, book, book.finishedAt || getLocalDateKey());
         payload.books.push({ ...book, journey: Array.isArray(book.journey) ? book.journey : [] });
       }
       break;
     }
 
     case 'addNewBook': {
-      const book = { ...(value || {}), id: (value && value.id) || nextId('book') };
+      const book = { ...(value || {}), id: (value && value.id) || nextId('book'), createdAt: value?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
       if (isFinishedReading(book.readingStatus)) recordFinishedBook(payload, book, book.finishedAt || getLocalDateKey());
       payload.books.push(book);
       break;
@@ -367,7 +397,7 @@ async function mutateLocalNow(method, args = []) {
       const index = payload.books.findIndex(item => String(item.id) === String(book.id));
       if (index >= 0) {
         const previous = payload.books[index];
-        const merged = { ...previous, ...book };
+        const merged = { ...previous, ...book, createdAt: previous.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
         const trackedFields = ['currentStatus', 'readingStatus', 'location', 'person', 'personStatus', 'promiseReturnDate'];
         const changed = trackedFields.some(field =>
           String(previous[field] || '') !== String(merged[field] || '')
@@ -390,6 +420,19 @@ async function mutateLocalNow(method, args = []) {
             notes: `Updated status to ${merged.currentStatus || 'current stage'}${merged.readingStatus ? ` · Reading: ${merged.readingStatus}` : ''}${merged.person ? ` · Reader: ${merged.person}` : ''}${merged.promiseReturnDate ? ` · Due: ${merged.promiseReturnDate}` : ''}`
           });
         }
+        if (previous.copyGroup && previous.readingStatus !== merged.readingStatus) {
+          for (const sibling of payload.books) {
+            if (sibling.id === previous.id || sibling.copyGroup !== previous.copyGroup) continue;
+            sibling.readingStatus = merged.readingStatus;
+            sibling.updatedAt = merged.updatedAt;
+            sibling.journey = [...(sibling.journey || []), {
+              journeyId: nextId('journey'), changeDate: merged.eventDate || getLocalDateKey(),
+              readingStatus: merged.readingStatus, newStatus: sibling.currentStatus,
+              location: sibling.location, person: sibling.person, lender: sibling.lender,
+              personStatus: sibling.personStatus, promiseReturnDate: sibling.promiseReturnDate
+            }];
+          }
+        }
         payload.books[index] = { ...merged, journey };
       }
       break;
@@ -401,75 +444,80 @@ async function mutateLocalNow(method, args = []) {
       break;
     }
 
+    case 'initializeReadingReminders':
+      payload.config.readingReminders ??= value;
+      break;
+
+    case 'saveReadingReminders':
+      payload.config.readingReminders = value;
+      break;
+
+    case 'saveDiscoveryPreferences':
+      payload.config.user_preferences = value;
+      break;
+
+    case 'toggleSuggestionLike': {
+      const likes = payload.config.suggestionLikes || [];
+      const id = suggestionId(value);
+      const {isbn,title,author,category,language,lookupId,subjects}=value;
+      payload.config.suggestionLikes = likes.some(book=>suggestionId(book)===id)
+        ? likes.filter(book=>suggestionId(book)!==id)
+        : [...likes,{isbn,title,author,category,language,lookupId,subjects,signal_type:'LIKE',timestamp:new Date().toISOString()}];
+      break;
+    }
+
     case 'saveWishlistBook': {
-      const item = { ...(value || {}) };
+      const {preventDuplicate,...item} = value || {};
+      if(preventDuplicate && payload.wishlist.some(book=>sameEdition(book,item))) return clone(payload);
       const index = payload.wishlist.findIndex(record => String(record.id) === String(item.id) && item.id !== '');
       const rawStatus = String(item.status || '').toLowerCase().trim();
       const isInPossession = rawStatus.includes('in possession') && !rawStatus.includes('not in possession');
 
       if (isInPossession) {
         // Promote the wishlist row into inventory and remove the wishlist record in one local transaction.
-        const titleKey = String(item.title || '').trim().toLowerCase();
+        // A title can belong to multiple translations, editions or physical copies.
+        // Only an explicit record identity may promote a legacy wishlisted inventory row.
         const existingIndex = payload.books.findIndex(book =>
-          String(book.title || '').trim().toLowerCase() === titleKey
+          item.id != null && item.id !== '' && String(book.id) === String(item.id) &&
+          [book.readingStatus, book.currentStatus].some(status => String(status).toUpperCase() === 'WISHLISTED')
         );
         const today = getLocalDateKey();
-        if (existingIndex >= 0) {
-          const existing = payload.books[existingIndex];
-          const wasWishlistOnly =
-            String(existing.readingStatus || '').toUpperCase() === 'WISHLISTED' ||
-            String(existing.currentStatus || '').toUpperCase() === 'WISHLISTED';
-          if (wasWishlistOnly) {
-            payload.books[existingIndex] = {
-              ...existing,
-              title: item.title || existing.title,
-              author: item.author || existing.author || 'Unknown',
-              category: item.category || existing.category || 'Literature',
-              language: item.language || existing.language || 'English',
-              amount: Number(item.amount) || 0,
-              isbn: item.isbn || existing.isbn,
-              coverData: item.coverData || existing.coverData,
-              coverSource: item.coverSource || existing.coverSource,
-              pageCount: item.pageCount || existing.pageCount,
-              tags: item.tags || existing.tags,
-              initialStatus: item.initialStatus || 'Purchased',
-              currentStatus: item.currentStatus || 'COLLECTED',
-              readingStatus: 'UNREAD',
-              location: existing.location || (String(item.currentStatus || '').toUpperCase() === 'LENT' ? 'To Person' : String(item.currentStatus || '').toUpperCase() === 'LOST' ? 'Unknown' : 'At Home'),
-              bookInDate: existing.bookInDate || today,
-              eventDate: today,
-              notes: item.notes || existing.notes || '',
-              person: '',
-              personStatus: 'Returned'
-            };
-          }
-        } else {
-          payload.books.push({
-            id: nextId('book'),
-            title: String(item.title || '').trim(),
-            author: item.author || 'Unknown',
-            category: item.category || 'Literature',
-            language: item.language || 'English',
-            amount: Number(item.amount) || 0,
-            isbn: item.isbn,
-            coverData: item.coverData,
-            coverSource: item.coverSource,
-            pageCount: item.pageCount,
-            tags: item.tags,
-            initialStatus: item.initialStatus || 'Purchased',
-            currentStatus: item.currentStatus || 'COLLECTED',
-            readingStatus: 'UNREAD',
-            location: String(item.currentStatus || '').toUpperCase() === 'LENT' ? 'To Person' : String(item.currentStatus || '').toUpperCase() === 'LOST' ? 'Unknown' : 'At Home',
-            bookInDate: today,
-            eventDate: today,
-            person: '',
-            personStatus: 'Returned',
-            promiseReturnDate: '',
-            notes: item.notes || '',
-            journey: []
-          });
-        }
-        // Remove the source wishlist row. Existing inventory with the same title is not duplicated.
+        const existing = payload.books[existingIndex];
+        const source = { ...existing, ...payload.wishlist[index], ...item };
+        const currentStatus = source.currentStatus === 'WISHLISTED' ? 'COLLECTED' : source.currentStatus || 'COLLECTED';
+        const promoted = {
+          ...existing,
+          id: existing?.id ?? nextId('book'),
+          createdAt: existing?.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          title: String(source.title || '').trim(),
+          author: source.author ?? '',
+          category: source.category ?? '',
+          language: source.language ?? '',
+          amount: source.amount == null || source.amount === '' ? null : Number(source.amount),
+          isbn: source.isbn,
+          coverData: source.coverData,
+          coverName: source.coverName,
+          coverSource: source.coverSource,
+          pageCount: source.pageCount,
+          rating: source.rating,
+          tags: source.tags,
+          metadataLockedFields: source.metadataLockedFields,
+          initialStatus: source.initialStatus || 'Purchased',
+          currentStatus,
+          readingStatus: 'UNREAD',
+          location: source.location || (currentStatus === 'LENT' ? 'To Person' : currentStatus === 'LOST' ? 'Unknown' : 'At Home'),
+          bookInDate: source.bookInDate || today,
+          eventDate: today,
+          notes: source.notes ?? '',
+          person: '',
+          personStatus: 'Returned',
+          promiseReturnDate: '',
+          journey: existing?.journey || []
+        };
+        if (existing) payload.books[existingIndex] = promoted;
+        else payload.books.push(promoted);
+        // Remove only the source wishlist row after its inventory copy is ready.
         payload.wishlist = payload.wishlist.filter(record => String(record.id) !== String(item.id));
       } else if (index >= 0) {
         payload.wishlist[index] = { ...payload.wishlist[index], ...item };
@@ -520,10 +568,23 @@ async function mutateLocalNow(method, args = []) {
       break;
     }
 
+    case 'renameGenre': {
+      const oldName=String(args[0]||'').trim(), next=String(args[1]||'').trim();
+      const fold=v=>String(v||'').normalize('NFKC').trim().toLowerCase();
+      const defaults=catalogCategories.flatMap(v=>[v,categoryLabel(v,'mr'),categoryLabel(v,'hi')]);
+      if(defaults.some(v=>fold(v)===fold(oldName)) || catalogCategories.includes(canonicalCategory(oldName))) throw new Error('Default genres cannot be edited.');
+      if(!next || [...defaults,...payload.config.categories.filter(v=>v!==oldName)].some(v=>fold(v)===fold(next))) throw new Error('Genre already exists or is empty.');
+      if(!payload.config.categories.includes(oldName)) throw new Error('Genre not found.');
+      payload.config.categories=payload.config.categories.map(v=>v===oldName?next:v);
+      for(const list of [payload.books,payload.wishlist]) for(const book of list||[]) if(book.category===oldName) book.category=next;
+      break;
+    }
+
     case 'deleteAdminConfigItem': {
       const type = String(args[0] || '');
       const item = String(args[1] || '').trim();
       const configKey = ({ Category: 'categories', Location: 'locations', Current_Status: 'currentStatuses', Current_Statuses: 'currentStatuses', Initial_Status: 'initialStatuses' })[type] || (type.toLowerCase().includes('categor') ? 'categories' : type.toLowerCase().includes('location') ? 'locations' : 'currentStatuses');
+      if (configKey === 'categories' && catalogCategories.includes(canonicalCategory(item))) throw new Error('Default genres cannot be deleted.');
       payload.config[configKey] = (payload.config[configKey] || []).filter(value => String(value) !== item);
       break;
     }
@@ -538,6 +599,7 @@ async function mutateLocalNow(method, args = []) {
         Current_Statuses: 'currentStatuses',
         Initial_Status: 'initialStatuses'
       })[type] || (type.toLowerCase().includes('categor') ? 'categories' : type.toLowerCase().includes('location') ? 'locations' : 'currentStatuses');
+      if (configKey === 'categories' && [...catalogCategories.flatMap(v=>[v,categoryLabel(v,'mr'),categoryLabel(v,'hi')]), ...payload.config.categories].some(v=>String(v).trim().toLowerCase()===item.toLowerCase())) throw new Error('Genre already exists.');
       if (item && !payload.config[configKey].includes(item)) payload.config[configKey].push(item);
       break;
     }
@@ -575,27 +637,28 @@ async function mutateLocalNow(method, args = []) {
 
     case 'saveEditionCover': {
       const book = payload.books.find(item => item.id === value.id);
-      if (!book || book.isbn !== value.isbn || book.coverData) return clone(payload);
+      if (!book || book.isbn !== value.isbn || (book.coverData && !value.manual)) return clone(payload);
       book.coverData = value.coverData;
-      book.coverSource = 'isbn';
+      book.coverSource = value.manual ? 'manual' : 'isbn';
       break;
     }
 
     case 'applyEditionLookup': {
       const book = payload.books.find(item => item.id === value.id);
       if (!book || book.isbn !== value.isbn || book.metadataStatus !== 'pending') return clone(payload);
+      const allows = field => !book.metadataLockedFields?.includes(field);
       if (value.info) {
-        if (!book.language && value.info.language) book.language = value.info.language;
-        if (!book.category && payload.config.categories.includes(value.info.category)) book.category = value.info.category;
-        if (book.amount == null && value.info.amount != null) book.amount = value.info.amount;
-        if (!book.pageCount && value.info.pageCount) book.pageCount = value.info.pageCount;
-        if (value.info.tags?.length) book.tags = mergeEditionTags(book.tags, value.info.tags);
+        if (allows('language') && !book.language && value.info.language) book.language = value.info.language;
+        if (allows('category') && !book.category && payload.config.categories.includes(value.info.category)) book.category = value.info.category;
+        if (allows('amount') && book.amount == null && value.info.amount != null) book.amount = value.info.amount;
+        if (allows('pageCount') && !book.pageCount && value.info.pageCount) book.pageCount = value.info.pageCount;
+        if (allows('tags') && value.info.tags?.length) book.tags = mergeEditionTags(book.tags, value.info.tags);
         if (!book.coverData && value.info.coverData) {
           book.coverData = value.info.coverData;
           book.coverSource = 'isbn';
         }
         if (book.title === book.isbn) book.title = value.info.title;
-        if ((!book.author || book.author === 'Unknown') && value.info.author) book.author = value.info.author;
+        if (allows('author') && (!book.author || book.author === 'Unknown') && value.info.author) book.author = value.info.author;
       }
       book.metadataStatus = value.info ? 'complete' : 'missing';
       break;

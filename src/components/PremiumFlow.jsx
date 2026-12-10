@@ -6,10 +6,11 @@ import { libraryPremium } from '../native/premium';
 import { restoreCloudLibrary } from '../native/localDb';
 import { isNative } from '../native/storage';
 
+const googleConfigured = Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID?.trim());
 const preview = { monthly: '₹29', yearly: '₹265', lifetime: '₹2,049' };
 const primary = 'min-h-12 w-full rounded-xl bg-forest px-4 py-2 text-sm font-black text-white disabled:opacity-45';
 const secondary = 'min-h-11 rounded-xl border border-forest/20 px-4 py-2 text-sm font-bold text-forest disabled:opacity-45';
-const knownErrors = new Set(['billingUnavailable', 'pending', 'requiresPro', 'googleSetup', 'reconnect',
+const knownErrors = new Set(['billingTestOnly','billingPlayInstall','billingProductsMissing','billingUnavailable', 'pending', 'requiresPro', 'googleSetup', 'reconnect',
   'backupConflict', 'noBackup', 'tooLarge', 'invalidBackup', 'driveUnavailable']);
 
 export default function PremiumFlow({ screen, onScreen, onRestored, state, onState }) {
@@ -28,6 +29,20 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
     return () => { current = false; };
   }, [screen]);
 
+  useEffect(() => {
+    if (screen !== 'plans' || isNative()) return;
+    const escape = event => { if (event.key === 'Escape') onScreen(null); };
+    const back = () => onScreen(null);
+    window.history.pushState({ bwisePremium: true }, '');
+    window.addEventListener('popstate', back);
+    window.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('popstate', back);
+      window.removeEventListener('keydown', escape);
+      if (window.history.state?.bwisePremium) window.history.back();
+    };
+  }, [screen, onScreen]);
+
   const run = async action => {
     setBusy(true);
     setMessage('');
@@ -40,6 +55,17 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
       setBusy(false);
     }
   };
+
+  function cloudAction(action) {
+    return run(async () => {
+      if (!googleConfigured) throw new Error('googleSetup');
+      if (!state.account) onState(await libraryPremium.link());
+      if (action === 'backup') {
+        onState(await libraryPremium.backupNow());
+        setMessage('backupDone');
+      } else setRestore(await libraryPremium.cloudBackup());
+    });
+  }
 
   const close = () => {
     setMessage('');
@@ -68,7 +94,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
     ? t(plan === 'lifetime' ? 'premium.once' : 'premium.renews', {
       price: selected.price, period: t(plan === 'monthly' ? 'premium.perMonth' : 'premium.perYear'),
     })
-    : t('premium.unavailable');
+    : t('premium.'+(state.billingSetup || 'unavailable'));
   const yearly = products.yearly;
   const monthly = products.monthly;
   const bestValue = yearly && monthly
@@ -77,19 +103,20 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
   const cloud = screen === 'cloud';
 
   return (
-    <section role="dialog" aria-modal="true" aria-labelledby="premium-title" className="fixed inset-0 z-[65] flex flex-col bg-gradient-to-b from-[#D6E9DD] via-[#F6F4EA] to-white text-charcoal">
-      <header className="edition-header">
+    <section role="dialog" aria-modal="true" aria-labelledby="premium-title" className="fixed inset-0 z-[65] flex flex-col bg-[#F6FAF9] text-charcoal">
+      {cloud && <header className="edition-header">
         <div className="mx-auto flex max-w-xl items-center justify-between px-5 py-2">
         <h2 id="premium-title" className="flex items-center gap-2 text-xl font-black text-white">{!cloud && <i className="fa-solid fa-crown text-[#B48129]" />}{t(cloud ? 'premium.cloud' : 'premium.title')}</h2>
         <button type="button" className="grid h-11 w-11 place-items-center text-lg text-white" aria-label={t('legacy.Close')} onClick={close} disabled={busy}>
           <i aria-hidden="true" className="fa-solid fa-xmark" />
         </button>
         </div>
-      </header>
-      <div className="mx-auto w-full max-w-xl min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 pb-[calc(1.25rem+var(--safe-bottom))]">
+      </header>}
+      <div style={cloud ? undefined : {paddingTop: "calc(var(--safe-top) + 12px)"}} className="mx-auto w-full max-w-xl min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 pb-[calc(1.25rem+var(--safe-bottom))]">
         {cloud ? (
           <>
             <ul className="space-y-3 rounded-2xl bg-white p-4 text-sm">{['featureData', 'featureAuto', 'featureRestore'].map(key => <li key={key} className="flex gap-3"><i className="fa-solid fa-check text-forest" />{t('premium.' + key)}</li>)}</ul>
+            {!googleConfigured && <p role="status" className="rounded-xl bg-white p-3 text-sm font-bold">{t('premium.googleSetup')}</p>}
             {!state.pro ? (
               <button type="button" className={primary} onClick={() => onScreen('plans')}>{t('year.connectPro')}</button>
             ) : state.account ? (
@@ -103,11 +130,9 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
                 <p className="text-sm text-stone-600">{state.synced
                   ? t('premium.lastSync', { date: formatLocaleDate(state.synced, { dateStyle: 'medium', timeStyle: 'short' }, language) })
                   : t('premium.neverSynced')}</p>
-                <button type="button" className={primary} disabled={busy} onClick={() => run(async () => {
-                  onState(await libraryPremium.backupNow()); setMessage('backupDone');
-                })}>{t('premium.backupNow')}</button>
+                <button type="button" className={primary} disabled={busy} onClick={()=>cloudAction('backup')}>{t('premium.backupNow')}</button>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className={secondary} disabled={busy} onClick={() => run(async () => setRestore(await libraryPremium.cloudBackup()))}>{t('premium.restore')}</button>
+                  <button type="button" className={secondary} disabled={busy} onClick={()=>cloudAction('restore')}>{t('premium.restore')}</button>
                   <button type="button" className={secondary} disabled={busy} onClick={() => run(async () => {
                     await libraryPremium.unlink();
                     onState({ pro: true, account: '', auto: false, synced: 0 });
@@ -118,8 +143,13 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
                 </div>
               </div>
             ) : (
-              <button type="button" className={primary} disabled={busy} onClick={() => run(async () => onState(await libraryPremium.link()))}>{t('premium.connect')}</button>
+              <div className="space-y-2">
+                <button type="button" className={primary} disabled={busy} onClick={() => run(async () => onState(await libraryPremium.link()))}>{t('premium.connect')}</button>
+                <button type="button" className={secondary} disabled={busy} onClick={()=>cloudAction('backup')}>{t('premium.backupNow')}</button>
+                <button type="button" className={secondary} disabled={busy} onClick={()=>cloudAction('restore')}>{t('premium.restore')}</button>
+              </div>
             )}
+            {state.pro && state.plan && <p className="font-bold">{t('premium.'+state.plan)}</p>}
             {restore && (
               <div className="space-y-2 rounded-2xl border border-ochre/40 bg-white p-4">
                 <p className="text-sm font-bold text-forest">{t('premium.restoreConfirm', {
@@ -140,10 +170,12 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
           </>
         ) : (
           <>
-            <div className="rounded-2xl bg-gradient-to-br from-forest to-[#096960] p-5 text-white">
-              <div className="mb-3 flex items-center gap-3"><img src="/horizontal-logo.png" alt="B-wise Library" className="h-9 w-auto object-contain" /><img src={premiumTag} alt={t('premium.title')} className="h-7 w-auto object-contain" /></div>
-              <p className="text-lg font-black">{t('premium.promptTitle')}</p>
-              <p className="mt-1 text-sm text-white/85">{t('premium.promptDetail')}</p>
+            <div className="brand-hero relative isolate overflow-hidden rounded-3xl p-6 text-white">
+              <img src="/horizontal-logo.png" alt="Bwise Library" className="h-10 w-auto"/>
+              <img src={premiumTag} alt="Premium" className="mt-2 h-5 w-auto object-contain"/>
+              <h2 id="premium-title" className="mt-4 text-2xl font-black leading-tight">{t('premium.heroTitle')}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-white/85">{t('premium.heroDetail')}</p>
+              <div className="mt-4 flex flex-wrap gap-2">{[['cloud','syncChip'], ['barcode','scanChip'], ['bell','reminderChip']].map(([icon,key])=><span key={key} className="rounded-full bg-white/[.12] px-2.5 py-1 text-xs font-bold"><i aria-hidden="true" className={'mr-1 fa-solid fa-'+icon}/>{t('premium.'+key)}</span>)}</div>
             </div>
             <fieldset className="space-y-4">
               <legend className="sr-only">{t('premium.title')}</legend>
@@ -180,24 +212,31 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
             </div>
           </>
         )}
-        {(message || (cloud && state.error)) && <p role="status" className="rounded-xl bg-white p-3 text-sm text-forest">{t(`premium.${message || state.error}`)}</p>}
-        {busy && <p role="status" className="text-sm text-forest">{t('premium.working')}</p>}
+        {cloud && (message || state.error) && <p role="status" className="rounded-xl bg-white p-3 text-sm text-forest">{t(`premium.${message || state.error}`)}</p>}
+        {cloud && busy && <p role="status" className="text-sm text-forest">{t('premium.working')}</p>}
       </div>
       {cloud && <div aria-hidden="true" className="h-[var(--safe-bottom)] shrink-0 bg-white" />}
       {!cloud && (
         <footer className="shrink-0 space-y-2 border-t border-forest/10 bg-white px-5 py-3 pb-[calc(.75rem+var(--safe-bottom))] text-center">
-          <button type="button" className={primary} disabled={busy || (!state.pro && !selected)} onClick={() => run(async () => {
+          <button type="button" className={primary} disabled={busy} onClick={() => run(async () => {
+            if (!state.pro) {
+              if (!isNative()) throw new Error('billingUnavailable');
+              const offers = await libraryPremium.products();
+              setProducts(offers);
+              if (!offers[plan]) throw new Error('billingProductsMissing');
+            }
             const next = state.pro ? state : await libraryPremium.buy({ plan });
             onState(next);
             if (next.pro) onScreen('cloud');
           })}>{t(state.pro ? 'premium.cloud' : 'premium.buy')}</button>
+          {(message || busy) && <p role="status" className="text-sm font-bold text-forest">{t('premium.'+(busy ? 'working' : message))}</p>}
           {state.pro || <p className="text-xs text-stone-600">{terms}</p>}
           {isNative() && !state.pro && (
             <button type="button" className="min-h-11 px-2 text-sm font-bold text-forest" disabled={busy} onClick={() => run(async () => {
               const next = await libraryPremium.status();
               onState(next);
               if (next.pro) onScreen('cloud');
-              else setMessage('noPurchase');
+              else setMessage(next.billingSetup || 'noPurchase');
             })}>{t('premium.restorePurchase')}</button>
           )}
         </footer>

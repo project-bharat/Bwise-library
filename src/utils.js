@@ -3,7 +3,7 @@ import { displayValue, formatLocaleDate, formatLocaleNumber, getLanguage, t } fr
 export const formatDisplayDate = (dateStr) => {
   if (!dateStr) return '-';
   const d = new Date(dateStr);
-  const months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   if (isNaN(d.getTime())) {
     const m = String(dateStr).match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
     if (m) {

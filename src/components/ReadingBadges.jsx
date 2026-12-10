@@ -17,7 +17,7 @@ export default function ReadingBadges({ completions, onWishlist, onContinue }) {
       <div className="rounded-2xl border border-sand/60 bg-white p-4 shadow-sm">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <h2 className="text-base font-black text-forest">{t('year.achievements')}</h2>
+            <h2 className="flex items-center gap-2 text-base font-black text-forest"><i aria-hidden="true" className="fa-solid fa-trophy" />{t('year.achievements')}</h2>
             <p className="mt-1 text-xs text-stone-600">{t('progress.lifetimeCount', {
               count: formatLocaleNumber(progress.lifetimeFinished, {}, language)
             })}</p>
