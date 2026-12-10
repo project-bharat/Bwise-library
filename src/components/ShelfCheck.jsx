@@ -91,7 +91,7 @@ export default function ShelfCheck({ books, onAdd, onOpen, previousQuery, online
         </form>
         {canScan&&<button type="button" disabled={scanning} onClick={()=>scan()} className="w-12 rounded-xl bg-forest text-white" aria-label={t('shelf.scan')}><i className="fa-solid fa-barcode"/></button>}
       </div>
-      <div className={'shelf-advanced-row ' + (advanced ? 'is-expanded' : '')}>
+      <div className="shelf-advanced-row">
         <button type="button" aria-expanded={advanced} aria-controls="shelf-search-scope" className="shelf-advanced-trigger" onClick={()=>setAdvanced(value=>!value)}>
           <i aria-hidden="true" className="fa-solid fa-sliders"/>{l('Advance search','प्रगत शोध','उन्नत खोज')}
         </button>

@@ -33,14 +33,15 @@ final class LibraryShortcuts {
         config.setLocale(Locale.forLanguageTag(language));
         Context localized = context.createConfigurationContext(config);
         ComponentName launcher = new ComponentName(context, context.getPackageName() + "." + active);
-        String[] paths = {"new-book", "wishlist-book", "scan-isbn"};
+        String[] ids = {"library-new-book", "library-wishlist-book", "library-scan-isbn"};
+        String[] paths = {"add-book", "add-wishlist", "scan-isbn"};
         int[] icons = {R.drawable.ic_shortcut_add_book, R.drawable.ic_shortcut_add_wishlist, R.drawable.ic_shortcut_scan_isbn};
         int[] labels = {R.string.shortcut_add_book, R.string.shortcut_add_wishlist, R.string.shortcut_scan_isbn};
         ArrayList<ShortcutInfo> shortcuts = new ArrayList<>();
         for (int i = 0; i < paths.length; i++) {
-            Intent intent = new Intent(context.getPackageName() + ".shortcut." + paths[i], Uri.parse("bwise://" + paths[i]), context, MainActivity.class);
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("bwise://shortcut/" + paths[i]), context, MainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            shortcuts.add(new ShortcutInfo.Builder(context, "library-" + paths[i])
+            shortcuts.add(new ShortcutInfo.Builder(context, ids[i])
                 .setActivity(launcher).setShortLabel(localized.getString(labels[i]))
                 .setIcon(Icon.createWithResource(context, icons[i])).setIntent(intent).setRank(i).build());
         }

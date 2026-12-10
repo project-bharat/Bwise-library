@@ -9,7 +9,7 @@ import { isbn13 } from '../isbn';
 import { mutateLocal } from '../native/localDb';
 import { useTranslation } from '../i18n/useTranslation';
 import BrandingFooter from './BrandingFooter';
-import { displayStatus, formatDisplayDate, getStatusBadgeStyle } from '../utils';
+import { displayStatus, formatDisplayDate } from '../utils';
 
 // STREAMLINED BOOK PROFILE & "BOOK JOURNEY" TIMELINE
 export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated, onEditDetails, onEditStatus, onNavigateToPerson, onExportPdf, onCallDeveloper, onCopyTitle, onOpenTag }) {
@@ -37,7 +37,7 @@ export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated,
 
   const rawJourney = (book.journey && book.journey.length > 0) ? [...book.journey] : [];
 
-  const initialAcqLoc = (rawJourney.length > 0 && rawJourney[0].location) ? rawJourney[0].location : 'At Home';
+  const initialAcqLoc = book.initialLocation || rawJourney[0]?.location || loc;
 
   const initialMilestone = {
     journeyId: 'init_start',
@@ -46,23 +46,24 @@ export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated,
     location: initialAcqLoc,
     person: '',
     lender: book.lender,
-    isInitial: true,
-    notes: displayValue(book.initialReadingStatus || (rawJourney.length ? 'UNREAD' : book.readingStatus || 'UNREAD'))
+    readingStatus: book.initialReadingStatus || (rawJourney.length ? 'UNREAD' : book.readingStatus || 'UNREAD')
   };
 
-  const subsequentMilestones = rawJourney.map(m => ({
-    journeyId: m.journeyId,
-    changeDate: m.changeDate,
-    statusLabel: m.newStatus || m.statusLabel || m.currentStatus || m.readingStatus || 'Status Updated',
-    location: m.newStatus === 'RETURNED' ? '' : m.location || 'At Home',
-    person: m.person,
-    lender: m.lender || book.lender,
-    isInitial: false,
-    notes: m.notes?.startsWith('Updated status to ') && m.newStatus
-      ? [displayStatus(m.newStatus), displayValue(m.readingStatus), m.person, formatDisplayDate(m.promiseReturnDate || '')].filter(value => value && value !== '-').join(' · ')
-      : [displayValue(m.readingStatus),m.notes].filter(Boolean).join(' · '),
-    promiseReturnDate: m.promiseReturnDate || ''
-  }));
+  let readingStatus = initialMilestone.readingStatus;
+  const subsequentMilestones = rawJourney.map((milestone, index) => {
+    readingStatus = milestone.readingStatus || (index === rawJourney.length - 1 && book.readingStatus) || readingStatus;
+    return {
+      journeyId: milestone.journeyId,
+      changeDate: milestone.changeDate,
+      statusLabel: milestone.newStatus || milestone.statusLabel || milestone.currentStatus || 'Status Updated',
+      location: milestone.location || '',
+      person: milestone.person,
+      lender: milestone.lender || book.lender,
+      readingStatus,
+      notes: milestone.newStatus && milestone.notes?.startsWith('Updated status to ') ? '' : milestone.notes,
+      promiseReturnDate: milestone.promiseReturnDate || ''
+    };
+  });
 
   const timelineItems = [initialMilestone, ...subsequentMilestones];
 
@@ -77,40 +78,23 @@ export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated,
 
   return (
     <div id="book-journey-report" className="space-y-2.5 pb-4">
-      {family.length > 1 && <div className="flex flex-wrap gap-2">{family.map((copy,i)=><button type="button" key={copy.id} aria-pressed={copy.id===book.id} className={copy.id===book.id?'edition-submit px-3':'search-shortcut'} onClick={()=>onSelectCopy(copy)}>
-        {language==='mr'?'प्रत':language==='hi'?'प्रति':'Copy'} {copy.copyNumber || i+1} · {displayValue(copy.location)} {copy.person && '· '+copy.person}
-      </button>)}</div>}
       {pickCover && <JourneyCoverPicker book={book} onUpdated={onUpdated} onClose={()=>setPickCover(false)} />}
       {preview && book.coverData && <CoverPreview src={book.coverData} title={book.title} onClose={() => setPreview(false)} />}
-      <div className="no-print py-0.5 px-1 flex items-center justify-end">
-
-        <div className="flex items-center space-x-1.5">
-          <button
-            onClick={onEditDetails}
-            className="px-2 py-1 bg-sand/30 hover:bg-sand/50 text-forest text-[10px] font-bold whitespace-nowrap rounded-lg flex items-center space-x-1 active:scale-95 transition-all"
-            title={t('legacy.Edit Book Details (Title, Author, Amount, Category)')}
-          >
-            <i className="fa-solid fa-pencil text-[9px]"></i>
-            <span>{t('meta.edit')}</span>
-          </button>
-          <button
-            onClick={onEditStatus}
-            className="px-2 py-1 bg-forest text-alabaster text-[10px] font-bold whitespace-nowrap rounded-lg flex items-center space-x-1 shadow-sm active:scale-95 transition-all"
-            title={t('legacy.Update Status, Custody & Lending')}
-          >
-            <i className="fa-solid fa-arrows-rotate text-[9px]"></i>
-            <span>{t('meta.status')}</span>
-          </button>
-          <button
-            onClick={onExportPdf}
-            className="w-7 h-7 rounded-full bg-forest text-alabaster flex items-center justify-center text-xs active:scale-90 shadow-sm"
-            title={t('legacy.Export Journey PDF')}
-          >
-            <i className="fa-solid fa-share-nodes text-[11px]"></i>
-          </button>
-        </div>
+      <div>
+      <div className="journey-action-row no-print">
+        {family.length > 1 && <div className="journey-copy-tabs">
+          {family.map((copy, index) => {
+            const active = copy.id === book.id;
+            const label = (language === 'mr' ? 'प्रत' : language === 'hi' ? 'प्रति' : 'Copy') + ' ' + (copy.copyNumber || index + 1);
+            return <button type="button" key={copy.id} aria-pressed={active}
+              onClick={() => onSelectCopy(copy)}>{label}{active && copy.location && ' · ' + displayValue(copy.location)}</button>;
+          })}
+        </div>}
+        <button type="button" onClick={onExportPdf} aria-label={t('legacy.Export Journey PDF')}
+          className="mb-1 ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full bg-forest text-white shadow-sm active:scale-95">
+          <i aria-hidden="true" className="fa-solid fa-share-nodes text-xs" />
+        </button>
       </div>
-
       <div
         className="text-white p-3 rounded-2xl shadow-[0_4px_16px_rgba(4,115,114,0.35)] border border-white/15 space-y-2.5"
         style={{ background: 'linear-gradient(to right, #033636 0%, #047372 45%, #0e4e4e 75%, #052626 100%)' }}
@@ -156,10 +140,14 @@ export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated,
             </p>
           </div>
           {/* High-contrast light status pill with border */}
-          <div className="text-right">
+          <div className="flex shrink-0 flex-col items-end gap-2 text-right">
             <span className="text-[8.5px] font-black uppercase px-2 py-0.5 rounded-full bg-white text-forest border border-sand shadow-xs">
               {displayStatus(book.currentStatus)}
             </span>
+            <button type="button" onClick={onEditDetails} aria-label={t('meta.edit')}
+              className="no-print grid h-8 w-8 place-items-center rounded-full bg-[#ebf5f2] text-[#122926] shadow-sm active:scale-95">
+              <i aria-hidden="true" className="fa-solid fa-pencil text-xs" />
+            </button>
           </div>
         </div>
 
@@ -184,6 +172,8 @@ export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated,
         </div>
       </div>
 
+      </div>
+
       <div className="bg-white rounded-xl border border-sand/50 shadow-sm p-3">
         <div className="flex justify-between items-center mb-3 pb-1.5 border-b border-sand/30">
           <h2 className="text-xs font-black uppercase tracking-wider text-forest flex items-center space-x-1.5">
@@ -193,29 +183,33 @@ export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated,
         </div>
 
         <div className="relative border-l-2 border-sand/60 ml-3 space-y-3.5 py-0.5">
-          {timelineItems.map((item, idx) => (
-            <div key={item.journeyId || idx} className="relative pl-4">
-              <div className={`absolute -left-[7px] top-1.5 w-3 h-3 rounded-full border-2 border-white shadow-xs ${item.isInitial ? 'bg-forest' : 'bg-ochre'}`}></div>
-
-              <div className="bg-alabaster/70 p-2 rounded-lg border border-sand/40 hover:border-ochre/60 transition-colors">
-                <div className="flex justify-between items-center">
-                  <div className="flex items-center space-x-1.5">
-                    <span className="text-[10px] font-extrabold text-forest">{formatDisplayDate(item.changeDate)}</span>
-                    {idx > 0 && (
-                      <span className="text-[8px] font-bold text-amber-700">
-                        {getDaysSincePrev(item.changeDate, timelineItems[idx - 1].changeDate)}
-                      </span>
-                    )}
+          {timelineItems.map((item, idx) => {
+            const latest = idx === timelineItems.length - 1;
+            const elapsed = idx > 0 && getDaysSincePrev(item.changeDate, timelineItems[idx - 1].changeDate);
+            const stageIcon = item.readingStatus === 'FINISHED' || item.readingStatus === 'DONE'
+              ? 'fa-book-bookmark' : item.readingStatus === 'READING' ? 'fa-book-open-reader' : 'fa-book-open';
+            return <div key={item.journeyId || idx} className="relative pl-4" aria-current={latest ? 'step' : undefined}>
+              <span className="journey-node" aria-hidden="true" />
+              <div className="rounded-xl border border-sand/40 bg-alabaster/70 p-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="journey-mint-label">
+                      <i aria-hidden="true" className="fa-regular fa-calendar" />{formatDisplayDate(item.changeDate)}
+                    </span>
+                    {item.location && <span className="journey-mint-label">
+                      <i aria-hidden="true" className="fa-solid fa-location-dot" />{displayValue(item.location)}
+                    </span>}
                   </div>
-                  {idx === timelineItems.length - 1
+                  {latest
                     ? <button type="button" onClick={onEditStatus} title={t('legacy.Update Status & Journey')} className="journey-status">{displayStatus(item.statusLabel)}</button>
                     : <span className="journey-status">{displayStatus(item.statusLabel)}</span>}
                 </div>
-
-                <p className="text-[10px] font-bold text-charcoal mt-1">{item.notes}</p>
-
-                <div className="flex items-center justify-between flex-wrap gap-1 mt-1 pt-1 border-t border-sand/20 text-[9px] text-stone-600 font-medium">
-                  {item.location && <span><i className="fa-solid fa-location-dot mr-1 text-ochre"></i>{displayValue(item.location)}</span>}
+                {elapsed && <p className="mt-1 text-[9px] font-bold text-amber-800">{elapsed}</p>}
+                {item.notes && <p className="mt-1 text-xs text-charcoal">{item.notes}</p>}
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] font-medium text-stone-600">
+                  <span className="journey-reading-stage">
+                    <i aria-hidden="true" className={'fa-solid ' + stageIcon} />{displayValue(item.readingStatus)}
+                  </span>
                   {item.lender && <button type="button" className="font-bold underline" onClick={() => onNavigateToPerson(item.lender)}>
                     {t(item.statusLabel === 'RETURNED' ? 'custody.returnedTo' : 'custody.borrowedFrom')} {item.lender}
                   </button>}
@@ -237,7 +231,12 @@ export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated,
                 </div>
               </div>
             </div>
-          ))}
+          })}
+        </div>
+        <div className="no-print mt-3 flex justify-end">
+          <button type="button" onClick={onEditStatus} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-forest px-4 text-sm font-bold text-white active:scale-95">
+            <i aria-hidden="true" className="fa-solid fa-arrows-rotate" />{t('legacy.Update Status')}
+          </button>
         </div>
       </div>
       <BrandingFooter onCallDeveloper={onCallDeveloper} />

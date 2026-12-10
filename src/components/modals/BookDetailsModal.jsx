@@ -1,3 +1,4 @@
+import { EntryCover, EntryLookup } from './EntryBookFields';
 import EditionResults from '../EditionResults';
 import EditionTags from '../EditionTags';
 import { Capacitor, registerPlugin } from '@capacitor/core';
@@ -94,8 +95,20 @@ export default function BookDetailsModal({ books = [], authors = [], people = []
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88));
       if (!blob) throw new Error('captureFailed');
       setCover({ data: await compactCover(blob), source: 'manual', name: 'Camera photo' });
+      setChangeCover(false);
       stopCoverCamera();
     } catch { setFeedback('coverError'); } finally { setCoverBusy(false); }
+  }
+  async function pickCover(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setCoverBusy(true);
+    try {
+      setCover({ data: await compactCover(file), source: 'manual', name: file.name });
+      setChangeCover(false);
+    } catch { setFeedback('coverError'); }
+    finally { setCoverBusy(false); }
   }
   const [scanBusy, setScanBusy] = useState(false);
   async function scan() {
@@ -230,12 +243,11 @@ export default function BookDetailsModal({ books = [], authors = [], people = []
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="book-entry-title" className="edition-screen fixed inset-0 z-50 flex flex-col bg-[#F4F7F6]">
-      <header className="edition-header">
+      <header className="edition-header entry-dialog-header">
         <div className="mx-auto flex max-w-xl items-center gap-2 px-3 py-2">
           <h2 id="book-entry-title" className="min-w-0 flex-1 text-lg font-black leading-tight">
             {original ? original.title+' · '+copyLabel : isNew ? t('legacy.New Book Entry') : t('legacy.Edit Book Details')}
           </h2>
-          {canScan && !lockedIsbn && <button type="button" disabled={scanBusy} className="edition-scan entry-scan" onClick={scan}><i className="fa-solid fa-barcode" />{t('shelf.scan')}</button>}
           <button type="button" onClick={onClose} className="modal-close shrink-0" aria-label={t('legacy.Close')}><i className="fa-solid fa-xmark" /></button>
         </div>
       </header>
@@ -257,14 +269,16 @@ export default function BookDetailsModal({ books = [], authors = [], people = []
         <div className="min-h-0 flex-1 overflow-y-auto scroll-pb-6">
           <div className="mx-auto max-w-xl space-y-2.5 px-3 pt-2 pb-6">
             <section className="edition-card">
-              <div className="flex items-end gap-2">
-                <label className="edition-field flex-1">{lockedIsbn?'ISBN':l('ISBN, title or subtitle','ISBN, शीर्षक किंवा उपशीर्षक','ISBN, शीर्षक या उपशीर्षक')}
-                  <input readOnly={lockedIsbn} autoCapitalize="off" autoCorrect="off" value={query} onKeyDown={e=>{if(e.key==='Enter'&&!lockedIsbn){e.preventDefault();if(query.trim()) search();}}} onChange={e => { lookupId.current++; setFeedback(''); setCopyOf(null);setQuery(e.target.value);setIsbn(isbn13(e.target.value));setRetrievedEdition(null); }} />
-                </label>
-                {!lockedIsbn && <button type="button" disabled={!query.trim() || feedback === 'loading'} className="edition-submit gap-2 px-3" onClick={search}>
-                  <i className="fa-solid fa-magnifying-glass" />{t('shelf.search')}
-                </button>}
-              </div>
+              <EntryLookup value={query} readOnly={lockedIsbn} onSearch={search}
+                onScan={canScan && !lockedIsbn ? scan : undefined} busy={feedback === 'loading'} scanning={scanBusy}
+                onChange={event => {
+                  lookupId.current++;
+                  setFeedback('');
+                  setCopyOf(null);
+                  setQuery(event.target.value);
+                  setIsbn(isbn13(event.target.value));
+                  setRetrievedEdition(null);
+                }} />
               {feedback && <p role="status" className={['found','loading'].includes(feedback) ? 'edition-found flex items-center gap-2' : 'text-sm text-slate-700'}>
                 {feedback === 'found' && <i className="fa-regular fa-circle-check" />}{feedback === 'loading' && <i aria-hidden="true" className="fa-solid fa-spinner fa-spin" />}
                 {feedback === 'matches' ? l(results.length+' matching books found',results.length+' जुळणारी पुस्तके',results.length+' मिलती-जुलती किताबें') : feedback === 'loading' ? t('meta.loadingBook') : t((['invalid', 'camera'].includes(feedback) ? 'shelf.' : 'meta.') + feedback)}
@@ -274,41 +288,12 @@ export default function BookDetailsModal({ books = [], authors = [], people = []
 
             <section className="edition-card">
               <div className="flex items-start gap-3">
-              <div className="flex w-24 shrink-0 flex-col items-start gap-2">
-                <span className="edition-field">{uiLanguage === 'mr' ? 'मुखपृष्ठ' : uiLanguage === 'hi' ? 'मुखपृष्ठ' : 'Cover'}</span>
-                {cover.data ? <button type="button" onClick={() => setPreview(true)} aria-label={t('meta.previewCover')} className="shrink-0">
-                  <img alt="" className="h-24 w-16 rounded-lg object-contain object-top" src={cover.data} />
-                </button> : <div className="grid h-24 w-16 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-700" aria-hidden="true"><i className="fa-solid fa-book" /></div>}
-                <div className="min-w-0 space-y-2">
-                  {!fetchedCover && cover.data && !changeCover && <button type="button" className="text-xs font-bold text-teal-800" onClick={()=>setChangeCover(true)}>{uiLanguage==='mr'?'मुखपृष्ठ बदला':uiLanguage==='hi'?'कवर बदलें':'Change Cover'}</button>}
-                  {!fetchedCover && (!cover.data || changeCover) && <div className="flex flex-wrap gap-2">
-                    <button type="button" disabled={coverBusy} onClick={openCoverCamera}
-                      className="entry-media">
-                      <i className="fa-solid fa-camera" /><span className="sr-only">{t('meta.takePhoto')}</span>
-                    </button>
-                    <label className="entry-media cursor-pointer focus-within:ring-2 focus-within:ring-teal-500">
-                      <i className="fa-regular fa-image" /><span className="sr-only">{t('meta.gallery')}</span>
-                      <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={coverBusy} onChange={async e => {
-                        const file = e.target.files?.[0]; e.target.value = '';
-                        if (!file) return;
-                        setCoverBusy(true);
-                        try { setCover({ data: await compactCover(file), source: 'manual', name: file.name }); setChangeCover(false); }
-                        catch { setFeedback('coverError'); }
-                        finally { setCoverBusy(false); }
-                      }} />
-                    </label>
-                    <input ref={cameraFallback} type="file" className="sr-only" tabIndex={-1} aria-hidden="true"
-                      accept="image/*" capture="environment" onChange={async e => {
-                        const file = e.target.files?.[0]; e.target.value = '';
-                        if (!file) return;
-                        setCoverBusy(true);
-                        try { setCover({ data: await compactCover(file), source: 'manual', name: file.name }); }
-                        catch { setFeedback('coverError'); }
-                        finally { setCoverBusy(false); }
-                      }} />
-                  </div>}
-                </div>
-              </div>
+              <EntryCover image={cover.data} onPreview={() => setPreview(true)} onCamera={openCoverCamera}
+                onGallery={pickCover} busy={coverBusy} galleryTypes="image/jpeg,image/png,image/webp"
+                showControls={!fetchedCover && (!cover.data || changeCover)} canReplace={!fetchedCover && cover.data && !changeCover}
+                onReplace={() => setChangeCover(true)} />
+              <input ref={cameraFallback} type="file" className="sr-only" tabIndex={-1} aria-hidden="true"
+                accept="image/*" capture="environment" onChange={pickCover} />
               <div className="min-w-0 flex-1 space-y-2">
               <label className="edition-field">{t('legacy.Book Title')} *
                 <input type="text" required={!isbn13(isbn)} value={title} onChange={edit('title', setTitle)} />

@@ -8,6 +8,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import html2pdf from 'html2pdf.js';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
+import { launcherAction, listenForShortcuts } from './native/shortcutRoutes';
 import brandIcon from './assets/brand-icon.png?inline';
 import { libraryPremium } from './native/premium';
 import PremiumFlow from './components/PremiumFlow';
@@ -789,17 +790,22 @@ export default function App() {
     let listener = null;
     let active = true;
     let lastRequest;
-    const openShortcut = ({id, url, book}) => {
-      if (!active || !id || lastRequest === id || !url) return;
-      lastRequest = id;
+    const queueShortcut = (action, details = {}) => {
+      if (!active || !action) return;
       shortcutSession.current = true;
-      setPendingShortcut({id, url, book});
+      setPendingShortcut({action, ...details});
     };
+    const openShortcut = ({id, url, book}) => {
+      if (!active || !id || lastRequest === id) return;
+      lastRequest = id;
+      queueShortcut(url === 'bwise://suggested-wishlist' ? 'add_wishlist' : launcherAction(url), {id, book});
+    };
+    const logRouteError = error => console.warn('[launcher]', error);
+    const urlListener = listenForShortcuts(CapApp, queueShortcut, logRouteError).catch(logRouteError);
     const openReading = () => {
       if (!sessionStorage.getItem('bwise-open-reading')) return;
       sessionStorage.removeItem('bwise-open-reading');
-      shortcutSession.current = true;
-      setPendingShortcut({url:'bwise://currently-reading'});
+      queueShortcut('currently_reading');
     };
     window.addEventListener('bwise-open-reading', openReading);
     openReading();
@@ -812,7 +818,14 @@ export default function App() {
       listener = handle;
       openShortcut(await launcherRoutes.pending());
     }).catch(error => console.warn('[launcher]', error));
-    return () => { onResume.then(handle=>handle.remove()).catch(()=>{}); document.removeEventListener('visibilitychange',onVisible); window.removeEventListener('bwise-open-reading', openReading); active = false; if (listener) listener.remove(); };
+    return () => {
+      active = false;
+      urlListener.then(handle => handle?.remove()).catch(logRouteError);
+      onResume.then(handle => handle.remove()).catch(logRouteError);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('bwise-open-reading', openReading);
+      listener?.remove();
+    };
   }, []);
 
   useEffect(() => {
@@ -821,7 +834,7 @@ export default function App() {
     // first-run flow remains available on the next ordinary launch.
     setSetup('');
     setPremiumQuickStart(false);
-    setPendingShortcut(null);
+    setPendingShortcut(current => current === pendingShortcut ? null : current);
     setDrawerOpen(false);
     setAlertsOpen(false);
     setOpenBookFilter(null);
@@ -834,14 +847,14 @@ export default function App() {
     setSearchQuery('');
     setBookModal(null);
     setWishlistModal(null);
-    if (pendingShortcut.url === 'bwise://currently-reading') {
+    if (pendingShortcut.action === 'currently_reading') {
       setBookFilters({readingStatus:['READING']});
       setActiveTab('books');
-    } else if (pendingShortcut.url === 'bwise://scan-isbn') {
+    } else if (pendingShortcut.action === 'scan_isbn') {
       setActiveTab('shelfCheck');
       setOnlineQuery('');
       setScanRequest(value => typeof value==='number' ? value+1 : 1);
-    } else if (['bwise://wishlist-book','bwise://suggested-wishlist'].includes(pendingShortcut.url)) {
+    } else if (pendingShortcut.action === 'add_wishlist') {
       setActiveTab('wishlist');
       let item={};
       if(pendingShortcut.book) {

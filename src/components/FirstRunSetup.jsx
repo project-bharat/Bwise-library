@@ -160,7 +160,14 @@ export default function FirstRunSetup({ step, onChooseLanguage, onPreferences, o
   return <div className="fixed inset-0 z-[90] flex flex-col items-center justify-end permissions-backdrop pt-[var(--safe-top)]">
     <div className="flex min-h-0 flex-1 flex-col items-center pt-[clamp(12px,7dvh,64px)]"><img src="/bwise_stacked_mono.png" alt="Bwise Library" className="h-[72px] object-contain"/><p className="mt-2 text-sm font-medium text-[#526A65]">{l("Your Personal Library Companion","तुमच्या वैयक्तिक ग्रंथालयाचा सोबती","आपकी निजी लाइब्रेरी का साथी")}</p></div>
     <section role="dialog" aria-modal="true" aria-labelledby="setup-permissions" className="permissions-sheet max-h-full w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pt-5 pb-[calc(1.25rem+var(--safe-bottom))]">
-      <h2 id="setup-permissions" className="text-xl font-black text-forest">{t('setup.permissions')}</h2>
+      <header className="modal-teal-header -mx-5 -mt-5 mb-3">
+        <h2 id="setup-permissions" className="flex items-center gap-2 text-lg font-black">
+          <i className="fa-solid fa-shield-halved" aria-hidden="true" />{t('setup.permissions')}
+        </h2>
+        <button type="button" onClick={onFinish} disabled={busy} aria-label={t('legacy.Close')}>
+          <i className="fa-solid fa-xmark text-lg" aria-hidden="true" />
+        </button>
+      </header>
       <p className="mt-1 text-sm text-slate-600">{t('setup.explanation')}</p>
       <ul className="my-3 divide-y divide-slate-200">
         {permissions.map(([key, icon]) => <li key={key} className="flex gap-3 py-3">

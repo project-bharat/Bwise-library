@@ -35,6 +35,10 @@ shortcuts_filter = '''
 activity_match = re.search(r'<activity\b[\s\S]*?</activity>', s)
 if activity_match and 'android:name=".MainActivity"' in activity_match.group(0):
     activity = activity_match.group(0)
+    if 'android:launchMode=' in activity:
+        activity = re.sub(r'android:launchMode="[^"]*"', 'android:launchMode="singleTask"', activity, count=1)
+    else:
+        activity = activity.replace('<activity', '<activity android:launchMode="singleTask"', 1)
     if 'android.app.shortcuts' not in activity:
         activity = activity.replace('</activity>', '        <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n    </activity>')
     if 'android:scheme="bwise"' not in activity:
@@ -76,13 +80,13 @@ os.makedirs(xml_dir, exist_ok=True)
 shortcuts_xml = '''<?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="new_book" android:enabled="true" android:icon="@drawable/ic_shortcut_add_book" android:shortcutShortLabel="@string/shortcut_add_book" android:shortcutLongLabel="@string/shortcut_add_book_long">
-        <intent android:action="com.bharatrasve.bwiselibrary.shortcut.new-book" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://new-book" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://shortcut/add-book" />
     </shortcut>
     <shortcut android:shortcutId="wishlist_book" android:enabled="true" android:icon="@drawable/ic_shortcut_add_wishlist" android:shortcutShortLabel="@string/shortcut_add_wishlist" android:shortcutLongLabel="@string/shortcut_add_wishlist_long">
-        <intent android:action="com.bharatrasve.bwiselibrary.shortcut.wishlist-book" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://wishlist-book" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://shortcut/add-wishlist" />
     </shortcut>
     <shortcut android:shortcutId="scan_isbn" android:enabled="true" android:icon="@drawable/ic_shortcut_scan_isbn" android:shortcutShortLabel="@string/shortcut_scan_isbn">
-        <intent android:action="com.bharatrasve.bwiselibrary.shortcut.scan-isbn" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://scan-isbn" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bharatrasve.bwiselibrary" android:targetClass="com.bharatrasve.bwiselibrary.MainActivity" android:data="bwise://shortcut/scan-isbn" />
     </shortcut>
 </shortcuts>
 '''
@@ -201,6 +205,12 @@ if 'LibraryRoutes.capture(this, getIntent())' not in main_source:
         super.onNewIntent(intent);
     }
 """, 1)
+if 'LibraryRoutes.clearRecreatedShortcut(this, state)' not in main_source:
+    main_source = main_source.replace(
+        '        LibraryRoutes.capture(this, getIntent());',
+        '        LibraryRoutes.clearRecreatedShortcut(this, state);\n        LibraryRoutes.capture(this, getIntent());',
+        1,
+    )
 if 'EdgeLayout.install(this)' not in main_source:
     main_source = main_source.replace(
         '        super.onCreate(state);',

@@ -3,6 +3,7 @@ package com.bharatrasve.bwiselibrary;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Bundle;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -24,14 +25,27 @@ public final class LibraryRoutes extends Plugin {
         if (!destination.optString("id").isEmpty()) notifyListeners("requested", destination);
     }
 
+    private static boolean isShortcutUri(String url) {
+        return "bwise://shortcut/add-book".equals(url) || "bwise://shortcut/add-wishlist".equals(url)
+            || "bwise://shortcut/scan-isbn".equals(url) || "bwise://new-book".equals(url)
+            || "bwise://wishlist-book".equals(url) || "bwise://scan-isbn".equals(url);
+    }
+
+    // Task history and Activity recreation can reuse the original launch Intent.
+    static void clearRecreatedShortcut(MainActivity activity, Bundle savedState) {
+        Intent intent = activity.getIntent();
+        if (intent != null && isShortcutUri(intent.getDataString()) &&
+                (savedState != null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0)) {
+            activity.setIntent(new Intent(intent).setData(null).setAction(Intent.ACTION_MAIN));
+        }
+    }
+
     static synchronized void capture(Context context, Intent intent) {
         if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         SharedPreferences routes = context.getSharedPreferences("launcher-route", Context.MODE_PRIVATE);
         String url = intent.getDataString();
         String prefix = context.getPackageName() + ".shortcut.";
         String action = intent.getAction();
-        if (url == null && action != null && action.startsWith(prefix))
-            url = "bwise://" + action.substring(prefix.length());
         if (SuggestionWorker.ACTION.equals(action)) {
             String book = context.getSharedPreferences(SuggestionWorker.STORE, 0).getString("deliveredBook", "");
             if (book.isEmpty()) return;
@@ -40,7 +54,15 @@ public final class LibraryRoutes extends Plugin {
                 .putString("id", UUID.randomUUID().toString()).putString("book", book).apply();
             return;
         }
-        if (!"bwise://new-book".equals(url) && !"bwise://wishlist-book".equals(url) && !"bwise://scan-isbn".equals(url)) return;
+        // Capacitor's App plugin owns URI delivery. Upgrade old launcher intents
+        // in place so pinned shortcuts keep working after an update.
+        if (url != null) {
+            if (isShortcutUri(url) && action != null && action.startsWith(prefix)) intent.setAction(Intent.ACTION_VIEW);
+            return;
+        }
+        if (action == null || !action.startsWith(prefix)) return;
+        url = "bwise://" + action.substring(prefix.length());
+        if (!isShortcutUri(url)) return;
         String id = intent.getStringExtra("bwise_request");
         if (id == null) id = UUID.randomUUID().toString();
         intent.setData(null);
