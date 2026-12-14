@@ -31,6 +31,8 @@ public final class PremiumPlugin extends Plugin {
     private final Map<String, BillingFlowParams.ProductDetailsParams> offers = new ConcurrentHashMap<>();
     private BillingClient billing;
     private volatile String activePlan = "";
+    private volatile long reviewUntil;
+    private long pendingReviewUntil;
     private CompletableFuture<Void> connection;
     private PluginCall pendingPurchase;
     private PluginCall pendingAuthorization;
@@ -72,7 +74,16 @@ public final class PremiumPlugin extends Plugin {
         return future;
     }
 
+    private boolean hasReviewAccess() {
+        return reviewUntil > System.currentTimeMillis()
+            && ReviewerAccess.matches(DriveBackup.prefs(getContext()).getString("account", ""));
+    }
+
     private CompletableFuture<Boolean> active() {
+        if (hasReviewAccess()) {
+            activePlan = "review";
+            return CompletableFuture.completedFuture(true);
+        }
         if (!PlayPremium.setupError(getContext()).isEmpty()) {
             activePlan = "";
             return CompletableFuture.completedFuture(false);
@@ -88,7 +99,7 @@ public final class PremiumPlugin extends Plugin {
         var settings = DriveBackup.prefs(getContext());
         return new JSObject().put("pro", pro).put("plan", pro ? activePlan : "").put("billingSetup",PlayPremium.setupError(getContext())).put("account", settings.getString("account", ""))
             .put("name", settings.getString("name", "")).put("photo", settings.getString("photo", ""))
-            .put("auto", settings.getBoolean("auto", false)).put("synced", settings.getLong("synced", 0))
+            .put("reviewer", hasReviewAccess()).put("auto", settings.getBoolean("auto", false)).put("synced", settings.getLong("synced", 0))
             .put("error", settings.getString("error", ""));
     }
 
@@ -200,9 +211,15 @@ public final class PremiumPlugin extends Plugin {
         }
     }
 
+    @PluginMethod public void clearReviewerAccess(PluginCall call) {
+        reviewUntil = 0;
+        call.resolve();
+    }
+
     @PluginMethod public void link(PluginCall call) {
         if (getContext().getString(R.string.default_web_client_id).trim().isEmpty()) { call.reject("googleSetup"); return; }
-        active().whenComplete((pro, failure) -> {
+        boolean reviewer = Boolean.TRUE.equals(call.getBoolean("reviewer", false));
+        (reviewer ? CompletableFuture.completedFuture(true) : active()).whenComplete((pro, failure) -> {
             if (failure != null || !pro) {
                 call.reject(failure != null ? "billingUnavailable" : "requiresPro");
                 return;
@@ -218,8 +235,12 @@ public final class PremiumPlugin extends Plugin {
                     return;
                 }
                 pendingAuthorization = call;
+                pendingReviewUntil = 0;
+                String nonce = UUID.randomUUID().toString();
+                var option = new GetSignInWithGoogleOption.Builder(client);
+                if (reviewer) option.setNonce(nonce);
                 var request = new GetCredentialRequest.Builder().addCredentialOption(
-                    new GetSignInWithGoogleOption.Builder(client).build()).build();
+                    option.build()).build();
                 CredentialManager.create(getContext()).getCredentialAsync(getActivity(), request,
                     new CancellationSignal(), androidx.core.content.ContextCompat.getMainExecutor(getActivity()),
                     new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
@@ -227,26 +248,30 @@ public final class PremiumPlugin extends Plugin {
                             try {
                                 var identity = GoogleIdTokenCredential.createFrom(response.getCredential().getData());
                                 String account = identity.getId();
-                                displayName = identity.getDisplayName();
-                                photo = identity.getProfilePictureUri() == null ? null : identity.getProfilePictureUri().toString();
-                                authorizingAccount = account;
-                                Identity.getAuthorizationClient(getActivity()).authorize(DriveBackup.request(account))
-                                    .addOnSuccessListener(getActivity(), result -> {
-                                        if (result.hasResolution() && result.getPendingIntent() != null) {
-                                            try {
-                                                authorizationLauncher.launch(new IntentSenderRequest.Builder(result.getPendingIntent()).build());
-                                            } catch (RuntimeException invalid) {
-                                                pendingAuthorization = null;
-                                                call.reject("reconnect");
-                                            }
-                                        } else {
-                                            pendingAuthorization = null;
-                                            completeLink(call, account, result);
-                                        }
-                                    }).addOnFailureListener(getActivity(), error -> {
-                                        pendingAuthorization = null;
-                                        call.reject("reconnect");
-                                    });
+                                if (!reviewer) {
+                                    authorizeDrive(call, identity);
+                                    return;
+                                }
+                                if (!ReviewerAccess.matches(account)) {
+                                    pendingAuthorization = null;
+                                    call.reject("requiresPro");
+                                    return;
+                                }
+                                io.execute(() -> {
+                                    try {
+                                        long expires = ReviewerAccess.verify(identity.getIdToken(), client, nonce);
+                                        getActivity().runOnUiThread(() -> {
+                                            if (pendingAuthorization != call) return;
+                                            pendingReviewUntil = expires;
+                                            authorizeDrive(call, identity);
+                                        });
+                                    } catch (Exception invalid) {
+                                        getActivity().runOnUiThread(() -> {
+                                            if (pendingAuthorization == call) pendingAuthorization = null;
+                                            call.reject("reconnect");
+                                        });
+                                    }
+                                });
                             } catch (Exception invalid) {
                                 pendingAuthorization = null;
                                 call.reject("reconnect");
@@ -261,13 +286,47 @@ public final class PremiumPlugin extends Plugin {
         });
     }
 
+    private void authorizeDrive(PluginCall call, GoogleIdTokenCredential identity) {
+        String account = identity.getId();
+        displayName = identity.getDisplayName();
+        photo = identity.getProfilePictureUri() == null ? null : identity.getProfilePictureUri().toString();
+        authorizingAccount = account;
+        Identity.getAuthorizationClient(getActivity()).authorize(DriveBackup.request(account))
+            .addOnSuccessListener(getActivity(), result -> {
+                if (result.hasResolution() && result.getPendingIntent() != null) {
+                    try {
+                        authorizationLauncher.launch(new IntentSenderRequest.Builder(result.getPendingIntent()).build());
+                    } catch (RuntimeException invalid) {
+                        pendingAuthorization = null;
+                        call.reject("reconnect");
+                    }
+                } else {
+                    pendingAuthorization = null;
+                    completeLink(call, account, result);
+                }
+            }).addOnFailureListener(getActivity(), error -> {
+                pendingAuthorization = null;
+                call.reject("reconnect");
+            });
+    }
+
     private void completeLink(PluginCall call, String account, AuthorizationResult result) {
         if (result.getAccessToken() == null || account == null || account.isEmpty()) {
             call.reject("reconnect");
             return;
         }
+        long expires = pendingReviewUntil;
+        pendingReviewUntil = 0;
+        if (expires != 0 && expires <= System.currentTimeMillis()) {
+            call.reject("reconnect");
+            return;
+        }
         io.execute(() -> {
             synchronized (DriveBackup.LOCK) {
+                if (expires > System.currentTimeMillis() && ReviewerAccess.matches(account)) {
+                    reviewUntil = expires;
+                    activePlan = "review";
+                }
                 var settings = DriveBackup.prefs(getContext());
                 if (!account.equals(settings.getString("account", ""))) {
                     WorkManager.getInstance(getContext()).cancelUniqueWork(WORK);
@@ -308,6 +367,7 @@ public final class PremiumPlugin extends Plugin {
     }
 
     @PluginMethod public void autoBackup(PluginCall call) {
+        if (hasReviewAccess()) { call.reject("requiresPro"); return; }
         withCloud(call, account -> {
             boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
             WorkManager work = WorkManager.getInstance(getContext());
@@ -350,6 +410,7 @@ public final class PremiumPlugin extends Plugin {
     }
 
     @PluginMethod public void unlink(PluginCall call) {
+        reviewUntil = 0;
         io.execute(() -> {
             synchronized (DriveBackup.LOCK) {
                 WorkManager.getInstance(getContext()).cancelUniqueWork(WORK);

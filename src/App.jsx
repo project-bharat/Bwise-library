@@ -366,7 +366,12 @@ export default function App() {
     setAccountUser(result.user);
     if (isNative() && !premiumQuickStart) libraryPremium.status().then(setPremiumState).catch(error=>console.warn('[premium]',error));
   };
-  const handleGoogleSignOut = async () => { await signOutAccount(); setAccountUser(null); };
+  const handleGoogleSignOut = async () => {
+    if (isNative()) await libraryPremium.clearReviewerAccess();
+    await signOutAccount();
+    setAccountUser(null);
+    if (isNative()) libraryPremium.status().then(setPremiumState).catch(error => console.warn('[premium]', error));
+  };
 
   // Contextual KPIs Tailored for Each Screen
   const currentKpis = useMemo(() => {
@@ -934,7 +939,7 @@ export default function App() {
         onCallDeveloper={() => handleDirectDial('917218838122')}
       />
       <PremiumFlow key={premiumScreen ? 'open' : 'closed'} screen={premiumScreen} onScreen={setPremiumScreen}
-        state={premiumState} onState={setPremiumState} onRestored={setAppData} />
+        state={premiumState} reviewerAccount={accountUser?.email} onState={setPremiumState} onRestored={setAppData} />
       <input type="file" accept="*/*,.json,.csv,.zip,application/zip,application/json,text/csv,text/plain,application/octet-stream" ref={backupFileInputRef} onChange={handleImportBackupFile} aria-label={t('year.import')} style={{ position: "fixed", left: "-10000px", top: 0, width: "1px", height: "1px", opacity: 0 }} />
 
       {accountModal && (

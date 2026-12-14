@@ -13,13 +13,27 @@ const secondary = 'min-h-11 rounded-xl border border-forest/20 px-4 py-2 text-sm
 const knownErrors = new Set(['billingPlayInstall','billingProductsMissing','billingUnavailable', 'pending', 'requiresPro', 'googleSetup', 'reconnect',
   'backupConflict', 'noBackup', 'tooLarge', 'invalidBackup', 'driveUnavailable']);
 
-export default function PremiumFlow({ screen, onScreen, onRestored, state, onState }) {
+export default function PremiumFlow({ screen, onScreen, onRestored, state, onState, reviewerAccount }) {
   const { t, language } = useTranslation();
   const [plan, setPlan] = useState('yearly');
   const [products, setProducts] = useState({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [restore, setRestore] = useState(null);
+  const [reviewer, setReviewer] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    setReviewer(false);
+    if (!isNative() || !reviewerAccount || !globalThis.crypto?.subtle) return;
+    const email = new TextEncoder().encode(reviewerAccount.trim().toLowerCase());
+    globalThis.crypto.subtle.digest('SHA-256', email).then(digest => {
+      if (!current) return;
+      const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+      setReviewer(hex === 'f2a866aaf5cd045eb28f916636397b566a8240914f73f993f11158bec39f6722');
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [reviewerAccount]);
 
   useEffect(() => {
     if (screen !== 'plans' || !isNative()) return;
@@ -124,8 +138,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
                 <p className="break-all font-bold text-forest">{state.account}</p>
                 <label className="flex min-h-11 items-center justify-between gap-3 font-bold text-forest">
                   {t('premium.auto')}
-                  <input type="checkbox" checked={state.auto} disabled={busy} className="h-5 w-5 accent-forest"
-                    onChange={event => { const enabled = event.target.checked; run(async () => onState(await libraryPremium.autoBackup({ enabled }))); }} />
+                  <input type="checkbox" checked={state.auto} disabled={busy || state.reviewer} className="h-5 w-5 accent-forest" onChange={event => { const enabled = event.target.checked; run(async () => onState(await libraryPremium.autoBackup({ enabled }))); }} />
                 </label>
                 <p className="text-sm text-stone-600">{state.synced
                   ? t('premium.lastSync', { date: formatLocaleDate(state.synced, { dateStyle: 'medium', timeStyle: 'short' }, language) })
@@ -211,6 +224,12 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
               <p className="mt-3 text-xs text-stone-600">{t('premium.free')}</p>
             </div>
           </>
+        )}
+        {reviewer && !state.pro && (
+          <button type="button" className={secondary} disabled={busy} onClick={() => run(async () => {
+            onState(await libraryPremium.link({ reviewer: true }));
+            onScreen('cloud');
+          })}>Connect reviewer account</button>
         )}
         {cloud && (message || state.error) && <p role="status" className="rounded-xl bg-white p-3 text-sm text-forest">{t(`premium.${message || state.error}`)}</p>}
         {cloud && busy && <p role="status" className="text-sm text-forest">{t('premium.working')}</p>}
