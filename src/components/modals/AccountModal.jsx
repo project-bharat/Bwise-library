@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
 
 export default function AccountModal({ configured, setupReason, user, onClose, onSignIn, onSignOut }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -12,7 +12,13 @@ export default function AccountModal({ configured, setupReason, user, onClose, o
     try {
       await action();
     } catch (actionError) {
-      setError(actionError.message || t('legacy.Account action failed.'));
+      if (/cancel|abort/i.test(String(actionError?.code || '') + ' ' + String(actionError?.message || ''))) return;
+      console.warn('[account]', actionError);
+      setError(language === 'mr'
+        ? 'Google खात्याशी कनेक्ट करता आले नाही. पुन्हा प्रयत्न करा. तुमचे पुस्तक संग्रह या डिव्हाइसवर उपलब्ध आहे.'
+        : language === 'hi'
+          ? 'Google खाते से कनेक्ट नहीं हो सका। फिर से कोशिश करें। आपकी लाइब्रेरी इस डिवाइस पर उपलब्ध है।'
+          : 'Could not connect to your Google account. Try again. Your library is still available on this device.');
     } finally {
       setBusy(false);
     }

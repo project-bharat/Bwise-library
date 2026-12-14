@@ -1,3 +1,4 @@
+import HomeReadingShelves from './components/HomeReadingShelves';
 import RestoreConfirmation from './components/modals/RestoreConfirmation';
 import { sameEdition } from './recommendations';
 import NotificationsPage from './components/NotificationsPage';
@@ -1042,6 +1043,19 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'home' && (
+          <HomeReadingShelves
+            books={appData.books || []}
+            wishlist={appData.wishlist || []}
+            suggestions={feedSuggestions}
+            onStart={(book, wishlistId) => setStatusModal({book, wishlistId, initialReadingStatus: 'READING'})}
+            onCollect={book => setBookModal({
+              isNew: true, book: {...book, id: ''}, edition: book, skipInitialLookup: true
+            })}
+            onWishlist={addSuggestedWishlist}
+          />
+        )}
+
         <div className="flex-1 px-3.5 pt-4">
 
           {(activeTab === 'home' || activeTab === 'books') && (
@@ -1697,6 +1711,8 @@ export default function App() {
       {statusModal && (
         <StatusUpdateModal
           book={statusModal.book}
+          wishlistId={statusModal.wishlistId}
+          initialReadingStatus={statusModal.initialReadingStatus}
           people={appData.people}
           config={appData.config}
           onAddReader={onPick => setPersonModal({ isNew: true, person: {}, onPick })}

@@ -10,7 +10,7 @@ const googleConfigured = Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID?.trim
 const preview = { monthly: '₹29', yearly: '₹265', lifetime: '₹2,049' };
 const primary = 'min-h-12 w-full rounded-xl bg-forest px-4 py-2 text-sm font-black text-white disabled:opacity-45';
 const secondary = 'min-h-11 rounded-xl border border-forest/20 px-4 py-2 text-sm font-bold text-forest disabled:opacity-45';
-const knownErrors = new Set(['billingTestOnly','billingPlayInstall','billingProductsMissing','billingUnavailable', 'pending', 'requiresPro', 'googleSetup', 'reconnect',
+const knownErrors = new Set(['billingPlayInstall','billingProductsMissing','billingUnavailable', 'pending', 'requiresPro', 'googleSetup', 'reconnect',
   'backupConflict', 'noBackup', 'tooLarge', 'invalidBackup', 'driveUnavailable']);
 
 export default function PremiumFlow({ screen, onScreen, onRestored, state, onState }) {
@@ -194,7 +194,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
                       {key === 'yearly' && bestValue && <span className="absolute -top-2.5 right-3 rounded bg-[#EDD294] px-2 text-xs font-bold text-forest">{t('premium.best')}</span>}
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="block text-base font-black text-forest">{product?.price || preview[key]}</span>
+                      <span className="block text-base font-black text-forest">{product?.price || (!isNative() ? preview[key] : '—')}</span>
                       {daily && <span className="text-xs text-stone-600">{t('premium.daily', { price: daily })}</span>}
                     </span>
                   </label>

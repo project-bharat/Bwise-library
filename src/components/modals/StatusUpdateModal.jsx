@@ -25,7 +25,7 @@ function JourneyDate({label, value, onChange}) {
 // DIALOG 2: EDIT STATUS & CUSTODY ONLY (Metadata Locked Read-Only)
 import EditionCover from "../EditionCover";
 
-export default function StatusUpdateModal({ book, people, config, onAddReader, onClose, onSuccess }) {
+export default function StatusUpdateModal({ book, wishlistId, initialReadingStatus, people, config, onAddReader, onClose, onSuccess }) {
   const { t } = useTranslation();
   const borrowed = /^borrowed from (friend|library)$/i.test(book.initialStatus || '');
   const friendLoan = /^borrowed from friend$/i.test(book.initialStatus || '');
@@ -33,7 +33,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
   const isLentInitially = String(book.location || '') === 'To Person' || Boolean(book.person && book.person.trim() !== '');
   const [location, setLocation] = useState(isLentInitially ? 'To Person' : (book.location || 'At Home'));
   const [person, setPerson] = useState(book.person || '');
-  const [readingStatus, setReadingStatus] = useState(book.readingStatus || 'UNREAD');
+  const [readingStatus, setReadingStatus] = useState(initialReadingStatus || book.readingStatus || 'UNREAD');
 
   const computeCustody = () => {
     if (borrowed && book.currentStatus === 'RETURNED') return 'RETURNED';
@@ -90,6 +90,7 @@ export default function StatusUpdateModal({ book, people, config, onAddReader, o
     setIsSubmitting(true);
     const payload = {
       id: book.id,
+      wishlistId,
       journeyNote: journeyNote.trim(),
       readingStatus,
       currentStatus,

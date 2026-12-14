@@ -7,7 +7,6 @@ import java.util.concurrent.CompletableFuture;
 
 final class PlayPremium {
     static String setupError(Context context) {
-        if (!"true".equals(context.getString(R.string.play_internal_test))) return "billingTestOnly";
         if (Arrays.asList(R.string.play_subscription_id,R.string.play_monthly_id,R.string.play_yearly_id,R.string.play_lifetime_id)
             .stream().anyMatch(id -> context.getString(id).trim().isEmpty())) return "billingProductsMissing";
         if (!"com.android.vending".equals(

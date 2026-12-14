@@ -265,7 +265,7 @@ button.journey-status { background: linear-gradient(110deg,#16453d,#287767); bor
 .journey-action-row { display: flex; align-items: flex-end; gap: 8px; }
 .journey-copy-tabs {
   display: flex; align-items: end; min-width: 0; overflow-x: auto; scrollbar-width: none;
-  padding-top: 3px; padding-bottom: 1px; margin-bottom: -1px;
+  padding-top: 3px; padding-bottom: 1px; margin-bottom: -1px; margin-inline-start: 1rem;
 }
 .journey-copy-tabs button {
   position: relative; flex: 0 0 auto; min-height: 34px; padding: 5px 12px;

@@ -318,7 +318,28 @@ async function mutateLocalNow(method, args = []) {
       return clone(rebuildPeople(payload));
 
     case 'saveBook': {
-      const { journeyNote = '', copyOf, ...book } = value || {};
+      const { journeyNote = '', copyOf, wishlistId, ...book } = value || {};
+      if (wishlistId != null) {
+        const wishIndex = payload.wishlist.findIndex(item => String(item.id) === String(wishlistId));
+        const wish = payload.wishlist[wishIndex];
+        if (String(wish?.status || '').trim().toLowerCase() !== 'in possession') {
+          throw new Error('Wishlist book is no longer in possession');
+        }
+        const { id, status, ...metadata } = wish;
+        book.id = nextId('book');
+        payload.books.push({
+          ...metadata,
+          id: book.id,
+          currentStatus: 'COLLECTED',
+          initialStatus: 'Purchased',
+          initialReadingStatus: 'UNREAD',
+          readingStatus: 'UNREAD',
+          location: 'At Home',
+          bookInDate: getLocalDateKey(),
+          journey: []
+        });
+        payload.wishlist.splice(wishIndex, 1);
+      }
       const index = payload.books.findIndex(item => String(item.id) === String(book.id) && book.id !== '');
       if (index >= 0) {
         const previous = payload.books[index];

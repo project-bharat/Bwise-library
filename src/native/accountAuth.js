@@ -33,7 +33,10 @@ export function initializeAccountAuth() {
       const app = getApps().find(item => item.name === 'bwise-library') || initializeApp(config, 'bwise-library');
       auth = getAuth(app);
       return { configured: true, auth, reason: '' };
-    })();
+    })().catch(error => {
+      setupPromise = null;
+      throw error;
+    });
   }
   return setupPromise;
 }
@@ -46,7 +49,14 @@ export function observeAccount(callback) {
 export async function signInWithGoogle() {
   if (Capacitor.isNativePlatform()) {
     if (!googleWebClientId) throw new Error('Google Web Client ID is missing. Set GOOGLE_WEB_CLIENT_ID in the app build configuration.');
-    const result = await GoogleSignIn.signIn();
+    let result;
+    try {
+      result = await GoogleSignIn.signIn();
+    } catch (error) {
+      if (!/account reauth failed/i.test(String(error?.message || ''))) throw error;
+      await GoogleSignIn.signOut();
+      result = await GoogleSignIn.signIn();
+    }
     if (!result.idToken) throw new Error('Google sign-in did not return an ID token.');
     if (!auth) {
       const user={displayName:result.displayName,email:result.email,photoURL:result.imageUrl};
