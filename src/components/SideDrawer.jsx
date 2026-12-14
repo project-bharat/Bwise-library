@@ -1,8 +1,13 @@
 import React, { useEffect } from 'react';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import SupportDeveloper from './SupportDeveloper';
 import premiumTag from '../../resources/brand/Bwise_Brand_Assets/premium/tag/png_h48/premium_tag_h48.png';
 import { useTranslation } from '../i18n/useTranslation';
 import { LANGUAGE_LABELS } from '../i18n';
+
+const privacyPolicyUrl = 'https://bwise-library-privacy-policy.justpony65536.chatgpt.site/';
+const privacyPolicyLabels = { en: 'Privacy policy', mr: 'गोपनीयता धोरण', hi: 'गोपनीयता नीति' };
 
 export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddPerson, onAddCategory, onAddLocation, onAddStatus, profile, onShelfCheck, onPremium, onCloudBackup, isPro, onReports, onExportBackup, onRestoreClick, onAccount, onCallDeveloper, displayLanguage = 'en', onLanguageChange }) {
   const { t } = useTranslation();
@@ -80,6 +85,20 @@ export default function SideDrawer({ isOpen, onClose, onOpenPersonManage, onAddP
                 <i className="fa-solid fa-cloud-arrow-up w-5"></i> <span>{t('year.import')}</span>
               </button>
             </div>
+            <a
+              href={privacyPolicyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-11 items-center gap-2 rounded-lg p-2 text-forest hover:bg-stone-100"
+              onClick={event => {
+                if (!Capacitor.isNativePlatform()) return;
+                event.preventDefault();
+                Browser.open({ url: privacyPolicyUrl }).catch(() => window.open(privacyPolicyUrl, '_blank', 'noopener,noreferrer'));
+              }}
+            >
+              <i aria-hidden="true" className="fa-solid fa-shield-halved w-5" />
+              <span>{privacyPolicyLabels[displayLanguage] || privacyPolicyLabels.en}</span>
+            </a>
           </div>
         </div>
         <div className="shrink-0 p-3.5 pb-[calc(.875rem+var(--safe-bottom))] border-t border-white/10 text-center select-none flex flex-col items-center justify-center bg-gradient-to-r from-[#033636] via-[#047372] to-[#052626]">
