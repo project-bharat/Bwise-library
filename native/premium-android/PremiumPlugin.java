@@ -201,6 +201,8 @@ public final class PremiumPlugin extends Plugin {
         if (call == null) return;
         if (response.getResponseCode() == BillingClient.BillingResponseCode.USER_CANCELED) {
             call.reject("cancelled");
+        } else if (response.getResponseCode() == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
+            status(call);
         } else if (!PlayPremium.ok(response)) {
             call.reject("billingUnavailable");
         } else if (purchases != null && purchases.stream().anyMatch(p -> p.getPurchaseState() == Purchase.PurchaseState.PENDING)
