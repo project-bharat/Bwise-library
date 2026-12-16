@@ -51,3 +51,8 @@ test('normalizes supported languages and maps other recognized codes to Other', 
   assert.equal(editionFields('und').language, '');
   assert.equal(editionFields('invalid').language, '');
 });
+
+test('maps self-realization and conduct-of-life ISBN subjects to Self-Help', () => {
+  assert.equal(editionFields('en', ['Self-realization', 'Conduct of life']).category, 'Personality Development / Self-Help');
+  assert.equal(editionFields('en', ['Conduct of life']).category, 'Personality Development / Self-Help');
+});

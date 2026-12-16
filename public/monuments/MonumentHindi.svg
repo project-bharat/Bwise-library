@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" preserveAspectRatio="xMaxYMax meet" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="India Gate, New Delhi">
+<title>India Gate, New Delhi</title>
+<rect x="50" y="214" width="140" height="8"/><rect x="56" y="204" width="128" height="10"/>
+<path d="M100 32 Q120 14 140 32 Z"/>
+<rect x="96" y="32" width="48" height="8"/><rect x="82" y="40" width="76" height="22"/>
+<rect x="104" y="44" width="32" height="14"/><circle cx="94" cy="51" r="4"/><circle cx="146" cy="51" r="4"/>
+<rect x="66" y="62" width="108" height="16"/><rect x="58" y="78" width="124" height="12"/><path d="M58 84 H182"/>
+<rect x="64" y="90" width="112" height="114"/>
+<path d="M90 90 V204 M150 90 V204 M96 204 V128 a24 24 0 0 1 48 0 V204"/><path d="M102 204 V128 a18 18 0 0 1 36 0 V204"/>
+<path d="M120 104 V110"/>
+<circle cx="77" cy="112" r="8"/>
+<path d="M64 134 H90 M64 146 H90 M64 176 H90 M150 134 H176 M150 146 H176 M150 176 H176"/>
+<rect x="70" y="152" width="14" height="20"/><rect x="70" y="180" width="14" height="20"/>
+<circle cx="163" cy="112" r="8"/>
+<path d="M64 134 H90 M64 146 H90 M64 176 H90 M150 134 H176 M150 146 H176 M150 176 H176"/>
+<rect x="156" y="152" width="14" height="20"/><rect x="156" y="180" width="14" height="20"/>
+</svg>

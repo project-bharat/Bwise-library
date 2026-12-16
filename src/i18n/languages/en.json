@@ -1,20 +1,40 @@
 {
+  "readerPage": {
+    "enableContacts": "Enable contact suggestions",
+    "save": "Save Reader"
+  },
+  "notificationPage": {
+    "suggestions": "Book Suggestions",
+    "permission": "Turn on notifications for reading reminders, overdue loans, and book suggestions.",
+    "enable": "Turn on Notifications",
+    "reminders": "Reading Reminders",
+    "add": "Add reminder",
+    "label": "Reminder label",
+    "time": "Reminder time",
+    "view": "View",
+    "error": "This action could not be completed. Try again."
+  },
   "nav": {
     "primary": "Main navigation",
     "history": "History"
   },
   "setup": {
+    "morningToggle": "Morning reading reminder",
+    "morningTitle": "Your shelf misses you",
+    "morningBody": "Pick up where you left off.",
     "language": "Choose language",
     "permissions": "Permissions Needed",
     "explanation": "These permissions are optional. You can continue without granting them.",
     "notifications": "Notifications",
     "notificationsDetail": "Remind you when books are due.",
     "contacts": "Contacts",
-    "contactsDetail": "Choose a reader from your device contacts.",
+    "contactsDetail": "Suggest reader names and phone numbers as you type.",
     "camera": "Camera",
     "cameraDetail": "Scan ISBN barcodes.",
     "continue": "Continue",
-    "skip": "Skip"
+    "skip": "Skip",
+    "alarms": "Alarms & reminders",
+    "alarmsDetail": "Allow exact alarms for scheduled book return reminders."
   },
   "meta": {
     "onlineCover": "Online cover",
@@ -43,11 +63,12 @@
     "tagPlaceholder": "Separate tags with commas",
     "removeTag": "Remove {{tag}}",
     "cancel": "Cancel",
-    "price": "Price (₹)"
+    "price": "Price (₹)",
+    "loadingBook": "Looking up Book Data..."
   },
   "shelf": {
     "title": "Scan Books",
-    "search": "Look Up",
+    "search": "Search",
     "online": "Search Online",
     "add": "Add to My Library",
     "noCopies": "No matching copy in your saved library.",
@@ -62,8 +83,21 @@
     "copy": "Add another copy",
     "none": "No matching copy in your saved library. For an ISBN, open New Book Entry to look up edition details online."
   },
-  "reports": {"title":"Reports","catalog":"Full Book Catalog","status":"Book Status Report","borrowed":"Borrowed Books Report","summary":"Library Summary","wishlist":"Wishlist","backup":"Local & Cloud Backup","add":"Add Book to Wishlist"},
-  "custody": {"lender":"Lender","borrowedFrom":"Borrowed from","returnedTo":"Returned to"},
+  "reports": {
+    "title": "Reports",
+    "catalog": "Full Book Catalog",
+    "status": "Book Status Report",
+    "borrowed": "Borrowed Books Report",
+    "summary": "Library Summary",
+    "wishlist": "Wishlist",
+    "backup": "Local & Cloud Backup",
+    "add": "Add Book to Wishlist"
+  },
+  "custody": {
+    "lender": "Lender",
+    "borrowedFrom": "Borrowed from",
+    "returnedTo": "Returned to"
+  },
   "year": {
     "years": "Years",
     "annual": "Annual",
@@ -95,8 +129,13 @@
     "removedBook": "Book removed from library"
   },
   "premium": {
+    "heroTitle": "Unlock Your Complete Library",
+    "heroDetail": "Seamless cloud sync, instant ISBN scanning, and effortless lending tracking across all your devices.",
+    "syncChip": "Auto Sync",
+    "scanChip": "Instant Scan",
+    "reminderChip": "Smart Reminders",
     "featureLauncher": "Dedicated Premium app launcher icon",
-    "title": "B-wise Library Premium",
+    "title": "Bwise Library Premium",
     "promptTitle": "Save your library data",
     "promptDetail": "Back up automatically and restore on another Android phone with the same Google account.",
     "get": "Get Premium",
@@ -135,10 +174,14 @@
     "restoreConfirm": "Replace the library on this phone with the Drive backup from {{date}}?",
     "restored": "Library restored from Drive.",
     "working": "Working…",
+    "billingTestOnly": "Use the Google Play internal testing build to test Premium.",
+    "billingPlayInstall": "Install this app from the Google Play internal test track.",
+    "billingProductsMissing": "The selected product or base plan is unavailable. Check the Play product configuration.",
+    "subscription": "Premium subscription",
     "billingUnavailable": "Google Play Billing is unavailable right now.",
     "pending": "Google Play is waiting for payment. Premium unlocks when payment completes.",
     "requiresPro": "An active Premium purchase is required.",
-    "googleSetup": "Google sign-in has not been configured for this build.",
+    "googleSetup": "The Google Web Client ID is missing. Set GOOGLE_WEB_CLIENT_ID in the app build configuration.",
     "reconnect": "Reconnect your Google account to continue.",
     "backupConflict": "Drive already has a different backup. Export this phone’s library first if you need it, then restore from Drive.",
     "noBackup": "No library backup was found in this Google account.",
@@ -206,7 +249,7 @@
     "toGet": "To Get"
   },
   "common": {
-    "appName": "B-wise Library",
+    "appName": "Bwise Library",
     "home": "Home",
     "books": "Books",
     "readers": "Readers",
@@ -316,7 +359,7 @@
     "English (Default)": "English (Default)",
     "Support me": "Support me",
     "Library Manager": "Library Manager",
-    "B-wise Library": "B-wise Library",
+    "Bwise Library": "Bwise Library",
     "Home": "Home",
     "Books": "Books",
     "Readers": "Readers",
@@ -602,7 +645,8 @@
     "Overdue and due today · {{count}}": "Overdue and due today · {{count}}",
     "Overdue · {{date}}": "Overdue · {{date}}",
     "WhatsApp due reminder": "Hi {{reader}}, \"{{title}}\" borrowed from my library is due today ({{dueDate}}). Please return it when convenient. Thank you!",
-    "WhatsApp overdue reminder": "Hi {{reader}}, \"{{title}}\" borrowed from my library was due on {{dueDate}}. Please return it when convenient. Thank you!"
+    "WhatsApp overdue reminder": "Hi {{reader}}, \"{{title}}\" borrowed from my library was due on {{dueDate}}. Please return it when convenient. Thank you!",
+    "RECEIVED GIFT": "Received Gift"
   },
   "progress": {
     "tab": "Progress",
@@ -669,5 +713,12 @@
     "No loans": "No loans",
     "No phone": "No phone number on record.",
     "Reader missing": "Reader profile missing for {{name}}."
+  },
+  "ui": {
+    "more": "More",
+    "change": "Change",
+    "possession": "Possession",
+    "yes": "Yes",
+    "no": "No"
   }
 }

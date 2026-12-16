@@ -9,6 +9,7 @@ export const libraryApi = {
   updatePerson: (payload) => mutateLocal('updatePerson', [payload]),
   deletePerson: (name) => mutateLocal('deletePerson', [name]),
   saveWishlistBook: (payload) => mutateLocal('saveWishlistBook', [payload]),
+  renameGenre: (oldName, next) => mutateLocal('renameGenre', [oldName, next]),
   addAdminConfigItem: (type, item) => mutateLocal('addAdminConfigItem', [type, item]),
   deleteAdminConfigItem: (type, item) => mutateLocal('deleteAdminConfigItem', [type, item]),
   exportFullBackup: (format) => mutateLocal('exportFullBackup', [format]),

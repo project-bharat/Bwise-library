@@ -14,5 +14,5 @@ export default function EditionCover({ isbn, coverData }) {
     }).catch(() => {});
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
   }, [isbn, coverData]);
-  return (coverData || src) ? <img alt="" src={coverData || src} className="h-20 w-14 shrink-0 rounded object-contain" /> : <i aria-hidden="true" className="fa-solid fa-book-open" />;
+  return (coverData || src) ? <img alt="" src={coverData || src} className="h-20 w-14 shrink-0 rounded object-contain object-top" /> : <i aria-hidden="true" className="fa-solid fa-book-open" />;
 }

@@ -30,6 +30,9 @@ public final class PremiumPlugin extends Plugin {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Map<String, BillingFlowParams.ProductDetailsParams> offers = new ConcurrentHashMap<>();
     private BillingClient billing;
+    private volatile String activePlan = "";
+    private volatile long reviewUntil;
+    private long pendingReviewUntil;
     private CompletableFuture<Void> connection;
     private PluginCall pendingPurchase;
     private PluginCall pendingAuthorization;
@@ -71,42 +74,55 @@ public final class PremiumPlugin extends Plugin {
         return future;
     }
 
+    private boolean hasReviewAccess() {
+        return reviewUntil > System.currentTimeMillis()
+            && ReviewerAccess.matches(DriveBackup.prefs(getContext()).getString("account", ""));
+    }
+
     private CompletableFuture<Boolean> active() {
-        return timed(ready().thenCompose(ignored -> PlayPremium.active(billing)));
+        if (hasReviewAccess()) {
+            activePlan = "review";
+            return CompletableFuture.completedFuture(true);
+        }
+        if (!PlayPremium.setupError(getContext()).isEmpty()) {
+            activePlan = "";
+            return CompletableFuture.completedFuture(false);
+        }
+        return timed(ready().thenCompose(ignored -> PlayPremium.active(getContext(),billing))).thenApply(plan -> {
+            activePlan = plan;
+            return !plan.isEmpty();
+        });
     }
 
     private JSObject state(boolean pro) {
         updateLauncherIcon(pro);
         var settings = DriveBackup.prefs(getContext());
-        return new JSObject().put("pro", pro).put("account", settings.getString("account", ""))
+        return new JSObject().put("pro", pro).put("plan", pro ? activePlan : "").put("billingSetup",PlayPremium.setupError(getContext())).put("account", settings.getString("account", ""))
             .put("name", settings.getString("name", "")).put("photo", settings.getString("photo", ""))
-            .put("auto", settings.getBoolean("auto", false)).put("synced", settings.getLong("synced", 0))
+            .put("reviewer", hasReviewAccess()).put("auto", settings.getBoolean("auto", false)).put("synced", settings.getLong("synced", 0))
             .put("error", settings.getString("error", ""));
     }
 
     private synchronized void updateLauncherIcon(boolean pro) {
         var context = getContext();
-        var manager = context.getPackageManager();
-        var packageName = context.getPackageName();
-        var enabled = new ComponentName(packageName, packageName + (pro ? ".PremiumLauncher" : ".FreeLauncher"));
-        var disabled = new ComponentName(packageName, packageName + (pro ? ".FreeLauncher" : ".PremiumLauncher"));
-        int enableState = pro ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
-        int disableState = pro ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+        var prefs = context.getSharedPreferences("launcher", 0);
+        prefs.edit().putBoolean("premiumIcon", pro).apply();
         try {
-            if (manager.getComponentEnabledSetting(enabled) == enableState
-                    && manager.getComponentEnabledSetting(disabled) == disableState) return;
-            int flags = PackageManager.DONT_KILL_APP;
-            if (Build.VERSION.SDK_INT >= 33) {
-                manager.setComponentEnabledSettings(List.of(
-                    new PackageManager.ComponentEnabledSetting(enabled, enableState, flags),
-                    new PackageManager.ComponentEnabledSetting(disabled, disableState, flags)
-                ));
-            } else {
-                manager.setComponentEnabledSetting(enabled, enableState, flags);
-                manager.setComponentEnabledSetting(disabled, disableState, flags);
-            }
-        } catch (IllegalArgumentException | SecurityException failure) {
-            android.util.Log.w("LibraryPremium", "Launcher icon could not be updated", failure);
+            LibraryShortcuts.refresh(context, pro, prefs.getString("language", "en"));
+        } catch (RuntimeException failure) {
+            android.util.Log.w("LibraryPremium", "Launcher update deferred", failure);
+        }
+    }
+
+    @PluginMethod public void setShortcutLanguage(PluginCall call) {
+        var prefs = getContext().getSharedPreferences("launcher", 0);
+        String language = call.getString("language", "en");
+        prefs.edit().putString("language", language).apply();
+        try {
+            LibraryShortcuts.refresh(getContext(), prefs.getBoolean("premiumIcon", false), language);
+            call.resolve();
+        } catch (RuntimeException failure) {
+            call.reject("shortcutUnavailable", failure);
         }
     }
 
@@ -118,8 +134,10 @@ public final class PremiumPlugin extends Plugin {
     }
 
     @PluginMethod public void products(PluginCall call) {
-        timed(ready().thenCompose(ignored -> PlayPremium.details(billing, BillingClient.ProductType.SUBS, PlayPremium.SUBSCRIPTION)
-            .thenCombine(PlayPremium.details(billing, BillingClient.ProductType.INAPP, PlayPremium.LIFETIME),
+        String setup = PlayPremium.setupError(getContext());
+        if (!setup.isEmpty()) { call.reject(setup); return; }
+        timed(ready().thenCompose(ignored -> PlayPremium.details(billing, BillingClient.ProductType.SUBS, getContext().getString(R.string.play_subscription_id))
+            .thenCombine(PlayPremium.details(billing, BillingClient.ProductType.INAPP, getContext().getString(R.string.play_lifetime_id)),
                 (subscriptions, lifetime) -> {
                     JSObject products = new JSObject();
                     offers.clear();
@@ -127,13 +145,15 @@ public final class PremiumPlugin extends Plugin {
                         var subscriptionOffers = details.getSubscriptionOfferDetails();
                         if (subscriptionOffers == null) continue;
                         for (var offer : subscriptionOffers) {
-                            String key = offer.getBasePlanId();
-                            if (offer.getOfferId() != null || (!key.equals(PlayPremium.MONTHLY) && !key.equals(PlayPremium.YEARLY))) continue;
+                            String base = offer.getBasePlanId();
+                            String key = base.equals(getContext().getString(R.string.play_monthly_id)) ? "monthly" :
+                                base.equals(getContext().getString(R.string.play_yearly_id)) ? "yearly" : "";
+                            if (offer.getOfferId() != null || key.isEmpty()) continue;
                             var prices = offer.getPricingPhases().getPricingPhaseList();
                             if (prices.size() != 1) continue;
                             var price = prices.get(0);
                             if (price.getRecurrenceMode() != ProductDetails.RecurrenceMode.INFINITE_RECURRING
-                                || !(key.equals(PlayPremium.MONTHLY) ? "P1M" : "P1Y").equals(price.getBillingPeriod())) continue;
+                                || !(key.equals("monthly") ? "P1M" : "P1Y").equals(price.getBillingPeriod())) continue;
                             offers.put(key, BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details)
                                 .setOfferToken(offer.getOfferToken()).build());
                             products.put(key, new JSObject().put("price", price.getFormattedPrice())
@@ -156,6 +176,8 @@ public final class PremiumPlugin extends Plugin {
     }
 
     @PluginMethod public void buy(PluginCall call) {
+        String setup = PlayPremium.setupError(getContext());
+        if (!setup.isEmpty()) { call.reject(setup); return; }
         getActivity().runOnUiThread(() -> {
             var offer = offers.get(call.getString("plan", ""));
             if (pendingPurchase != null || offer == null || !billing.isReady()) {
@@ -179,18 +201,27 @@ public final class PremiumPlugin extends Plugin {
         if (call == null) return;
         if (response.getResponseCode() == BillingClient.BillingResponseCode.USER_CANCELED) {
             call.reject("cancelled");
+        } else if (response.getResponseCode() == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
+            status(call);
         } else if (!PlayPremium.ok(response)) {
             call.reject("billingUnavailable");
         } else if (purchases != null && purchases.stream().anyMatch(p -> p.getPurchaseState() == Purchase.PurchaseState.PENDING)
-            && purchases.stream().noneMatch(PlayPremium::entitled)) {
+            && purchases.stream().noneMatch(purchase -> PlayPremium.entitled(getContext(),purchase))) {
             call.reject("pending");
         } else {
             status(call);
         }
     }
 
+    @PluginMethod public void clearReviewerAccess(PluginCall call) {
+        reviewUntil = 0;
+        call.resolve();
+    }
+
     @PluginMethod public void link(PluginCall call) {
-        active().whenComplete((pro, failure) -> {
+        if (getContext().getString(R.string.default_web_client_id).trim().isEmpty()) { call.reject("googleSetup"); return; }
+        boolean reviewer = Boolean.TRUE.equals(call.getBoolean("reviewer", false));
+        (reviewer ? CompletableFuture.completedFuture(true) : active()).whenComplete((pro, failure) -> {
             if (failure != null || !pro) {
                 call.reject(failure != null ? "billingUnavailable" : "requiresPro");
                 return;
@@ -206,8 +237,12 @@ public final class PremiumPlugin extends Plugin {
                     return;
                 }
                 pendingAuthorization = call;
+                pendingReviewUntil = 0;
+                String nonce = UUID.randomUUID().toString();
+                var option = new GetSignInWithGoogleOption.Builder(client);
+                if (reviewer) option.setNonce(nonce);
                 var request = new GetCredentialRequest.Builder().addCredentialOption(
-                    new GetSignInWithGoogleOption.Builder(client).build()).build();
+                    option.build()).build();
                 CredentialManager.create(getContext()).getCredentialAsync(getActivity(), request,
                     new CancellationSignal(), androidx.core.content.ContextCompat.getMainExecutor(getActivity()),
                     new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
@@ -215,26 +250,30 @@ public final class PremiumPlugin extends Plugin {
                             try {
                                 var identity = GoogleIdTokenCredential.createFrom(response.getCredential().getData());
                                 String account = identity.getId();
-                                displayName = identity.getDisplayName();
-                                photo = identity.getProfilePictureUri() == null ? null : identity.getProfilePictureUri().toString();
-                                authorizingAccount = account;
-                                Identity.getAuthorizationClient(getActivity()).authorize(DriveBackup.request(account))
-                                    .addOnSuccessListener(getActivity(), result -> {
-                                        if (result.hasResolution() && result.getPendingIntent() != null) {
-                                            try {
-                                                authorizationLauncher.launch(new IntentSenderRequest.Builder(result.getPendingIntent()).build());
-                                            } catch (RuntimeException invalid) {
-                                                pendingAuthorization = null;
-                                                call.reject("reconnect");
-                                            }
-                                        } else {
-                                            pendingAuthorization = null;
-                                            completeLink(call, account, result);
-                                        }
-                                    }).addOnFailureListener(getActivity(), error -> {
-                                        pendingAuthorization = null;
-                                        call.reject("reconnect");
-                                    });
+                                if (!reviewer) {
+                                    authorizeDrive(call, identity);
+                                    return;
+                                }
+                                if (!ReviewerAccess.matches(account)) {
+                                    pendingAuthorization = null;
+                                    call.reject("requiresPro");
+                                    return;
+                                }
+                                io.execute(() -> {
+                                    try {
+                                        long expires = ReviewerAccess.verify(identity.getIdToken(), client, nonce);
+                                        getActivity().runOnUiThread(() -> {
+                                            if (pendingAuthorization != call) return;
+                                            pendingReviewUntil = expires;
+                                            authorizeDrive(call, identity);
+                                        });
+                                    } catch (Exception invalid) {
+                                        getActivity().runOnUiThread(() -> {
+                                            if (pendingAuthorization == call) pendingAuthorization = null;
+                                            call.reject("reconnect");
+                                        });
+                                    }
+                                });
                             } catch (Exception invalid) {
                                 pendingAuthorization = null;
                                 call.reject("reconnect");
@@ -249,13 +288,47 @@ public final class PremiumPlugin extends Plugin {
         });
     }
 
+    private void authorizeDrive(PluginCall call, GoogleIdTokenCredential identity) {
+        String account = identity.getId();
+        displayName = identity.getDisplayName();
+        photo = identity.getProfilePictureUri() == null ? null : identity.getProfilePictureUri().toString();
+        authorizingAccount = account;
+        Identity.getAuthorizationClient(getActivity()).authorize(DriveBackup.request(account))
+            .addOnSuccessListener(getActivity(), result -> {
+                if (result.hasResolution() && result.getPendingIntent() != null) {
+                    try {
+                        authorizationLauncher.launch(new IntentSenderRequest.Builder(result.getPendingIntent()).build());
+                    } catch (RuntimeException invalid) {
+                        pendingAuthorization = null;
+                        call.reject("reconnect");
+                    }
+                } else {
+                    pendingAuthorization = null;
+                    completeLink(call, account, result);
+                }
+            }).addOnFailureListener(getActivity(), error -> {
+                pendingAuthorization = null;
+                call.reject("reconnect");
+            });
+    }
+
     private void completeLink(PluginCall call, String account, AuthorizationResult result) {
         if (result.getAccessToken() == null || account == null || account.isEmpty()) {
             call.reject("reconnect");
             return;
         }
+        long expires = pendingReviewUntil;
+        pendingReviewUntil = 0;
+        if (expires != 0 && expires <= System.currentTimeMillis()) {
+            call.reject("reconnect");
+            return;
+        }
         io.execute(() -> {
             synchronized (DriveBackup.LOCK) {
+                if (expires > System.currentTimeMillis() && ReviewerAccess.matches(account)) {
+                    reviewUntil = expires;
+                    activePlan = "review";
+                }
                 var settings = DriveBackup.prefs(getContext());
                 if (!account.equals(settings.getString("account", ""))) {
                     WorkManager.getInstance(getContext()).cancelUniqueWork(WORK);
@@ -272,6 +345,7 @@ public final class PremiumPlugin extends Plugin {
     private interface CloudAction { void run(String account) throws Exception; }
 
     private void withCloud(PluginCall call, CloudAction action) {
+        if (getContext().getString(R.string.default_web_client_id).trim().isEmpty()) { call.reject("googleSetup"); return; }
         active().whenComplete((pro, failure) -> {
             if (failure != null || !pro) {
                 call.reject(failure != null ? "billingUnavailable" : "requiresPro");
@@ -295,6 +369,7 @@ public final class PremiumPlugin extends Plugin {
     }
 
     @PluginMethod public void autoBackup(PluginCall call) {
+        if (hasReviewAccess()) { call.reject("requiresPro"); return; }
         withCloud(call, account -> {
             boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
             WorkManager work = WorkManager.getInstance(getContext());
@@ -337,6 +412,7 @@ public final class PremiumPlugin extends Plugin {
     }
 
     @PluginMethod public void unlink(PluginCall call) {
+        reviewUntil = 0;
         io.execute(() -> {
             synchronized (DriveBackup.LOCK) {
                 WorkManager.getInstance(getContext()).cancelUniqueWork(WORK);

@@ -1,9 +1,12 @@
 name: Build APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      play_internal_test:
+        description: Produce a signed AAB for Play internal testing only
+        type: boolean
+        default: false
 
 concurrency:
   group: bwise-library-apk-${{ github.ref }}
@@ -18,8 +21,13 @@ jobs:
       VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
       VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
       VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
-      VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
-      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+      VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
+      BWISE_PLAY_INTERNAL_TEST: ${{ inputs.play_internal_test }}
+      PLAY_SUBSCRIPTION_ID: ${{ vars.PLAY_SUBSCRIPTION_ID || 'bwise_premium' }}
+      PLAY_MONTHLY_BASE_PLAN_ID: ${{ vars.PLAY_MONTHLY_BASE_PLAN_ID || 'monthly' }}
+      PLAY_YEARLY_BASE_PLAN_ID: ${{ vars.PLAY_YEARLY_BASE_PLAN_ID || 'yearly' }}
+      PLAY_LIFETIME_PRODUCT_ID: ${{ vars.PLAY_LIFETIME_PRODUCT_ID || 'bwise_premium_lifetime' }}
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,21 +69,56 @@ jobs:
           python scripts/android-post-setup.py ${{ github.run_number }} "1.0.${{ github.run_number }}"
 
       - name: Build debug APK
+        if: ${{ !inputs.play_internal_test }}
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
       - name: Name the debug APK
+        if: ${{ !inputs.play_internal_test }}
         run: |
           BUILD_NUMBER="${{ github.run_number }}"
-          APP_TITLE="B-wise Library"
+          APP_TITLE="Bwise Library"
           APK_NAME="${APP_TITLE} - Build ${BUILD_NUMBER} - Debug APK.apk"
           cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
 
       - name: Upload named APK
+        if: ${{ !inputs.play_internal_test }}
         uses: actions/upload-artifact@v4
         with:
-          name: B-wise Library - Build ${{ github.run_number }} - Debug APK
-          path: B-wise Library - Build ${{ github.run_number }} - Debug APK.apk
+          name: Bwise Library - Build ${{ github.run_number }} - Debug APK
+          path: Bwise Library - Build ${{ github.run_number }} - Debug APK.apk
+          if-no-files-found: error
+
+      - name: Build and sign internal test AAB
+        if: inputs.play_internal_test
+        working-directory: android
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+        run: |
+          set -eu
+          : "${GOOGLE_WEB_CLIENT_ID:?Set GOOGLE_WEB_CLIENT_ID for the Play test build}"
+          : "${UPLOAD_KEYSTORE_BASE64:?Set PLAY_UPLOAD_KEYSTORE_BASE64}"
+          : "${UPLOAD_STORE_PASSWORD:?Set PLAY_UPLOAD_STORE_PASSWORD}"
+          : "${UPLOAD_KEY_PASSWORD:?Set PLAY_UPLOAD_KEY_PASSWORD}"
+          : "${UPLOAD_KEY_ALIAS:?Set PLAY_UPLOAD_KEY_ALIAS}"
+          keystore=$(mktemp)
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          chmod +x gradlew
+          ./gradlew bundleRelease --no-daemon
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -keystore "$keystore" -storepass:env UPLOAD_STORE_PASSWORD -keypass:env UPLOAD_KEY_PASSWORD "$bundle" "$UPLOAD_KEY_ALIAS"
+          jarsigner -verify "$bundle"
+
+      - name: Upload Play internal-test AAB
+        if: inputs.play_internal_test
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bwise Library - Build ${{ github.run_number }} - Internal Play test AAB
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error

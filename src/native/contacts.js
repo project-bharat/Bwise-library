@@ -1,38 +1,35 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const contacts = registerPlugin('LibraryContacts');
-export const requestContactsPermission = () => contacts.requestPermissions();
+let index = [];
+let loaded = false;
+let generation = 0;
 
-export async function getDeviceContacts() {
-  if (!Capacitor.isNativePlatform()) {
-    throw new Error('Device contacts are available in the Android app.');
+export async function getDeviceContacts({ refresh = false } = {}) {
+  if (Capacitor.getPlatform() !== 'android') return { permission: 'unavailable', contacts: [] };
+  const request = ++generation;
+  const { contacts: permission } = await contacts.checkPermissions();
+  if (request !== generation) return null;
+  if (permission !== 'granted') {
+    index = [];
+    loaded = false;
+    return { permission, contacts: index };
   }
-  const permission = await requestContactsPermission();
-  if (permission?.contacts !== 'granted') {
-    throw new Error('Contacts permission is denied. Enable it in Android Settings to select a reader.');
+  if (refresh || !loaded) {
+    const result = await contacts.getContacts({ projection: { name: true, phones: true } });
+    if (request !== generation) return null;
+    index = result.contacts.map(contact => ({
+      name: String(contact.name?.display || contact.displayName || [contact.name?.given,contact.name?.middle,contact.name?.family].filter(Boolean).join(' ')).trim(),
+      phone: (contact.phones || []).find(phone => phone.isPrimary && phone.number)?.number ||
+        (contact.phones || []).find(phone => phone.number)?.number || '',
+    })).filter(contact => contact.name);
+    loaded = true;
   }
+  return { permission, contacts: index };
+}
 
-  const result = await contacts.getContacts({
-    projection: {
-      name: true,
-      phones: true,
-      emails: true,
-      postalAddresses: true
-    }
-  });
-
-  return (result?.contacts || []).map((contact) => {
-    const name = contact.name?.display || contact.displayName || [
-      contact.name?.given,
-      contact.name?.middle,
-      contact.name?.family
-    ].filter(Boolean).join(' ');
-    const phone = (contact.phones || []).find(item => item.number)?.number || '';
-    const email = (contact.emails || []).find(item => item.address)?.address || '';
-    const address = (contact.postalAddresses || []).find(item => item.street || item.city);
-    const addressText = address
-      ? [address.street, address.city, address.region, address.postcode, address.country].filter(Boolean).join(', ')
-      : '';
-    return { name: String(name || '').trim(), phone: String(phone || ''), email: String(email || ''), address: addressText };
-  }).filter(contact => contact.name).sort((a, b) => a.name.localeCompare(b.name));
+export async function requestContactsPermission() {
+  const result = await contacts.requestPermissions();
+  if (result.contacts === 'granted') await getDeviceContacts({ refresh: true });
+  return result;
 }

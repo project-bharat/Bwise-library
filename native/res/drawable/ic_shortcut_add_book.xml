@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Add book: open book with + badge. 48dp x 48dp, dark-teal circle #183531, white artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#183531"
+        android:pathData="M48,24C48,37.26 37.26,48 24,48C10.74,48 0,37.26 0,24C0,10.74 10.74,0 24,0C37.26,0 48,10.74 48,24Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35.35,19.35C30.55,18.15 25.75,19.15 22,22.75L22,36.15C25.35,33.15 30.35,32.55 35.35,33.95Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M6.95,19.35C11.75,18.15 16.55,19.15 20.3,22.75L20.3,36.15C16.95,33.15 11.95,32.55 6.95,33.95Z" />
+    <path
+        android:fillColor="#183531"
+        android:pathData="M9.15,23.65L18.15,26.25L18.15,27.35L9.15,24.75Z" />
+    <path
+        android:fillColor="#183531"
+        android:pathData="M9.15,26.95L18.15,29.55L18.15,30.65L9.15,28.05Z" />
+    <path
+        android:fillColor="#183531"
+        android:pathData="M33.15,23.65L24.15,26.25L24.15,27.35L33.15,24.75Z" />
+    <path
+        android:fillColor="#183531"
+        android:pathData="M33.15,26.95L24.15,29.55L24.15,30.65L33.15,28.05Z" />
+    <path
+        android:fillColor="#183531"
+        android:pathData="M42.95,18.15C42.95,22.68 39.28,26.35 34.75,26.35C30.22,26.35 26.55,22.68 26.55,18.15C26.55,13.62 30.22,9.95 34.75,9.95C39.28,9.95 42.95,13.62 42.95,18.15Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41.05,18.15C41.05,21.63 38.23,24.45 34.75,24.45C31.27,24.45 28.45,21.63 28.45,18.15C28.45,14.67 31.27,11.85 34.75,11.85C38.23,11.85 41.05,14.67 41.05,18.15Z" />
+    <path
+        android:fillColor="#183531"
+        android:pathData="M31.25,17.15L38.25,17.15L38.25,19.15L31.25,19.15Z" />
+    <path
+        android:fillColor="#183531"
+        android:pathData="M33.75,14.65L35.75,14.65L35.75,21.65L33.75,21.65Z" />
+</vector>

@@ -1,99 +1,74 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { App } from '@capacitor/app';
 import { useTranslation } from '../../i18n/useTranslation';
-import { getDeviceContacts } from '../../native/contacts';
+import { getDeviceContacts, requestContactsPermission } from '../../native/contacts';
+import { openDeviceSettings } from '../../native/deviceSettings';
 import { libraryApi } from '../../native/libraryApi';
 
-export default function PersonFormModal({ isNew, initial, onClose, onSuccess }) {
+const normalize = value => value.normalize('NFKC').toLocaleLowerCase().trim().replace(/\s+/g,' ');
+
+export default function PersonFormModal({ isNew, initial, onClose, onSuccess, onNotifications, onBackup, onMenu }) {
   const { t } = useTranslation();
   const [name, setName] = useState(initial.name || '');
   const [phone, setPhone] = useState(initial.phone || '');
   const [address, setAddress] = useState(initial.address || '');
-  const [email, setEmail] = useState(initial.email || '');
+  const [match, setMatch] = useState(false);
+  const [directory, setDirectory] = useState({ contacts: [] });
   const [saving, setSaving] = useState(false);
-  const [contacts, setContacts] = useState([]);
-  const [contactSearch, setContactSearch] = useState('');
-  const [showContacts, setShowContacts] = useState(false);
-  const [loadingContacts, setLoadingContacts] = useState(false);
-  const [contactError, setContactError] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    const refresh = async (force = false) => {
+      try { const next = await getDeviceContacts({ refresh: force }); if (active && next) setDirectory(next); }
+      catch { if (active) setDirectory({ contacts: [], permission: 'denied' }); }
+    };
+    refresh();
+    const resume = App.addListener('resume', () => refresh(true));
+    return () => { active = false; resume.then(handle => handle.remove()).catch(()=>{}); };
+  }, []);
+  const term = normalize(name);
+  const suggestions = match && term ? directory.contacts
+    .map(contact=>({...contact, normalized:normalize(contact.name)}))
+    .filter(contact=>term.split(' ').every(token=>contact.normalized.includes(token)))
+    .sort((a,b)=>Number(b.normalized.startsWith(term))-Number(a.normalized.startsWith(term)) || a.name.localeCompare(b.name)).slice(0,8) : [];
 
-  const handleChooseContact = async () => {
-    setLoadingContacts(true);
-    setContactError('');
+  async function grant() {
     try {
-      const deviceContacts = await getDeviceContacts();
-      setContacts(deviceContacts);
-      setShowContacts(true);
-      if (!deviceContacts.length) setContactError(t('legacy.No contacts with names were found on this device.'));
-    } catch (error) {
-      setContactError(error?.message || t('legacy.Unable to read device contacts.'));
-    } finally {
-      setLoadingContacts(false);
-    }
-  };
+      if (directory.permission === 'denied') await openDeviceSettings('contacts');
+      else {
+        await requestContactsPermission();
+        const next = await getDeviceContacts();
+        if (next) setDirectory(next);
+      }
+    } catch { setError(t('legacy.Unable to read device contacts.')); }
+  }
 
-  const chooseContact = (contact) => {
-    setName(contact.name || '');
-    setPhone(contact.phone || '');
-    setEmail(contact.email || '');
-    setAddress(contact.address || '');
-    setShowContacts(false);
-  };
-
-  const filteredContacts = contacts.filter(contact =>
-    `${contact.name} ${contact.phone} ${contact.email}`.toLowerCase().includes(contactSearch.toLowerCase().trim())
-  );
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!name.trim()) return;
+  async function save(event) {
+    event.preventDefault();
+    if (!name.trim() || saving) return;
     setSaving(true);
-    const p = { isNew, oldName: initial.name || '', name: name.trim(), phone, address, email };
-    libraryApi.updatePerson(p)
-      .then(payload => onSuccess(payload, p.name))
-      .catch((error) => {
-        setSaving(false);
-        alert(t('values.Could not save: {{error}}', { error: error.message }));
-      });
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-3">
-      <div className="bg-white w-full max-w-sm rounded-2xl p-4 shadow-2xl border border-sand/40">
-        <div className="flex justify-between items-center border-b pb-2 mb-3">
-          <h2 className="text-xs font-black uppercase text-forest">{isNew ? t('legacy.Add Reader Profile') : t('legacy.Edit Reader Profile')}</h2>
-          <button onClick={onClose}><i className="fa-solid fa-xmark"></i></button>
-        </div>
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-          <button type="button" onClick={handleChooseContact} disabled={loadingContacts} className="w-full py-2 rounded-lg border border-ochre/40 bg-ochre/5 text-forest font-bold flex items-center justify-center gap-2">
-            <i className="fa-solid fa-address-book"></i>{loadingContacts ? t('legacy.Loading device contacts…') : t('legacy.Choose from device contacts')}
-          </button>
-          {contactError && <p role="status" className="text-[10px] text-rose-700">{contactError}</p>}
-          {showContacts && (
-            <div className="rounded-lg border border-sand/60 p-2 space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="font-black text-forest">{t('values.Device contacts')} ({filteredContacts.length})</p>
-                <button type="button" onClick={() => setShowContacts(false)} className="px-2 py-1 text-stone-500">{t('legacy.Close')}</button>
-              </div>
-              <input type="search" value={contactSearch} onChange={e => setContactSearch(e.target.value)} placeholder={t('legacy.Search name or phone')} className="w-full bg-alabaster border rounded p-2" />
-              <div className="max-h-40 overflow-y-auto divide-y divide-sand/30">
-                {filteredContacts.slice(0, 100).map((contact, index) => (
-                  <button type="button" key={`${contact.name}-${contact.phone}-${index}`} onClick={() => chooseContact(contact)} className="w-full text-left py-2 px-1 hover:bg-alabaster">
-                    <span className="block font-bold text-forest">{contact.name}</span>
-                    <span className="block text-[10px] text-stone-500">{contact.phone || contact.email || t('legacy.No phone number')}</span>
-                  </button>
-                ))}
-                {!filteredContacts.length && <p className="py-3 text-center text-stone-500">{t('legacy.No matching contacts.')}</p>}
-              </div>
-            </div>
-          )}
-          <div><label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Name *')}</label><input type="text" required value={name} onChange={e => setName(e.target.value)} className="w-full bg-alabaster border rounded p-2" /></div>
-          <div><label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Phone')}</label><input type="tel" value={phone} onChange={e => setPhone(e.target.value)} className="w-full bg-alabaster border rounded p-2" /></div>
-          <div><label className="text-[9px] font-black uppercase text-stone-500">{t('legacy.Address')}</label><input type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full bg-alabaster border rounded p-2" /></div>
-          <button type="submit" disabled={saving} className="w-full py-2.5 bg-forest text-alabaster font-black rounded text-xs uppercase tracking-wider active:scale-95">
-            {saving ? 'Saving...' : 'Save Reader'}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
+    setError('');
+    try {
+      const payload = await libraryApi.updatePerson({ isNew, oldName: initial.name || '', name: name.trim(), phone, address, email:initial.email || '' });
+      onSuccess(payload,name.trim());
+    } catch (failure) { setError(t('values.Could not save: {{error}}',{error:failure.message}));setSaving(false); }
+  }
+  return <section className="device-page z-[60]" aria-labelledby="reader-title">
+    <header className="edition-header flex items-center gap-2 px-3 pb-2 pt-[calc(var(--safe-top)+.5rem)]">
+      <button type="button" className="page-header-action" aria-label={t('common.back')} onClick={onClose}>←</button>
+      <h1 id="reader-title" className="flex-1 font-black">{t(isNew?'legacy.Add Reader Profile':'legacy.Edit Reader Profile')}</h1>
+      <button type="button" className="page-header-action" aria-label={t('premium.cloud')} onClick={onBackup}><i className="fa-solid fa-cloud-arrow-up"/></button>
+      <button type="button" className="page-header-action" aria-label={t('legacy.Notifications')} onClick={onNotifications}><i className="fa-regular fa-bell"/></button>
+      <button type="button" className="page-header-action" aria-label={t('legacy.Open Menu')} onClick={onMenu}><i className="fa-solid fa-bars"/></button>
+    </header>
+    <form onSubmit={save} className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4 overflow-y-auto p-4 pb-[calc(1.5rem+var(--safe-bottom))]">
+      <label className="edition-field">{t('legacy.Name')} *<input required value={name} onChange={event=>{setName(event.target.value);setMatch(true);}} autoComplete="off"/></label>
+      {suggestions.length>0 && <ul className="divide-y rounded-xl bg-white px-3 shadow-sm">{suggestions.map(({name,phone},i)=><li key={i}><button type="button" className="flex w-full items-center gap-3 py-2 text-left" onClick={()=>{setName(name);if(phone)setPhone(phone);setMatch(false);}}><i aria-hidden="true" className="fa-solid fa-address-book text-teal-700"/><span><strong className="block">{name}</strong><small>{phone||t('legacy.No phone number')}</small></span></button></li>)}</ul>}
+      {match && term && directory.permission && !['granted','unavailable'].includes(directory.permission) && <button type="button" className="search-shortcut self-start" onClick={grant}>{t('readerPage.enableContacts')}</button>}
+      <label className="edition-field">{t('legacy.Phone')}<input type="tel" value={phone} onChange={event=>setPhone(event.target.value)}/></label>
+      <label className="edition-field">{t('legacy.Address')}<textarea rows="2" value={address} onChange={event=>setAddress(event.target.value)}/></label>
+      {error && <p role="alert" className="text-rose-800">{error}</p>}
+      <button type="submit" disabled={saving} className="edition-submit rounded-full">{t('readerPage.save')}</button>
+    </form>
+  </section>;
 }
