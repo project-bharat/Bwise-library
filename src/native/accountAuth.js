@@ -26,7 +26,15 @@ export function initializeAccountAuth() {
           return { configured: false, auth: null, reason: 'client' };
         }
         await GoogleSignIn.initialize({ clientId: googleWebClientId });
-        if (missing.length) return {configured:true, auth:null, user:JSON.parse(await getItem('google-display-profile') || 'null')};
+        if (missing.length) {
+          let user = null;
+          try {
+            user = JSON.parse(await getItem('google-display-profile') || 'null');
+          } catch {
+            // A stale local display profile must not block interactive sign-in.
+          }
+          return { configured: true, auth: null, user };
+        }
       }
 
       if (missing.length) return { configured:false, auth:null, reason:'firebase' };
@@ -54,7 +62,11 @@ export async function signInWithGoogle() {
       result = await GoogleSignIn.signIn();
     } catch (error) {
       if (!/account reauth failed/i.test(String(error?.message || ''))) throw error;
-      await GoogleSignIn.signOut();
+      try {
+        await GoogleSignIn.signOut();
+      } catch {
+        // Still present the interactive Google prompt if clearing state fails.
+      }
       result = await GoogleSignIn.signIn();
     }
     if (!result.idToken) throw new Error('Google sign-in did not return an ID token.');
