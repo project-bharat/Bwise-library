@@ -18,11 +18,27 @@ function Shelf({ title, subtitle, cards, empty }) {
       {cards.length ? (
         <ul className="flex snap-x gap-3 overflow-x-auto pb-2 pr-3">
           {cards.map(({ key, book, badge, action, onClick }) => (
-            <li key={key} className="flex min-h-40 w-[78%] max-w-[17rem] shrink-0 snap-start flex-col items-start rounded-2xl bg-[#183531] p-3 text-white">
-              <span className="rounded-full bg-[#D8F3EC] px-2 py-1 text-[10px] font-bold text-[#122926]">{badge}</span>
-              <h3 className="mt-2 line-clamp-2 text-sm font-black">{book.title}</h3>
-              {book.author && <p className="line-clamp-1 text-xs text-[#D8F3EC]">{book.author}</p>}
-              <button type="button" onClick={onClick} className="mt-auto rounded-full bg-[#EBF5F2] px-3 py-2 text-xs font-bold text-[#122926] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E7E72]">
+            <li key={key} className={`flex min-h-40 w-[78%] max-w-[17rem] shrink-0 snap-start flex-col gap-3 rounded-2xl border border-white/20 bg-gradient-to-br p-3 text-white shadow-sm ${badge.startsWith('COLLECTED') ? 'from-[#122926] to-[#285E58]' : 'from-[#185B55] to-[#1E7E72]'}`}>
+              <div className="flex flex-1 items-start gap-2.5">
+                <div className="grid h-16 w-11 shrink-0 place-items-center overflow-hidden rounded-md bg-[#122926]/40 text-[#D8F3EC]">
+                  <i aria-hidden="true" className="fa-solid fa-book col-start-1 row-start-1" />
+                  {book.coverData && (
+                    <img alt="" src={book.coverData} loading="lazy" decoding="async"
+                      onError={event => { event.currentTarget.hidden = true; }}
+                      className="col-start-1 row-start-1 h-full w-full object-cover" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="line-clamp-2 text-sm font-black">{book.title}</h3>
+                  {book.author && <p className="line-clamp-1 text-xs text-[#D8F3EC]">{book.author}</p>}
+                  {(book.genre || book.language) && (
+                    <p className="line-clamp-1 text-xs text-[#D8F3EC]">{[book.genre, book.language].filter(Boolean).join(' • ')}</p>
+                  )}
+                  <span className="mt-1 inline-block rounded-md bg-[#D8F3EC] px-1.5 py-1 text-[10px] font-bold text-[#122926]">{badge}</span>
+                </div>
+              </div>
+              <button type="button" onClick={onClick}
+                className={`rounded-full border px-3 py-2 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${badge === 'SUGGESTED FOR YOU' ? 'border-[#D8F3EC]/50 text-white' : 'border-transparent bg-[#EBF5F2] text-[#122926]'}`}>
                 {action}
               </button>
             </li>
