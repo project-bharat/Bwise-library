@@ -82,7 +82,7 @@ export default function BookJourneyPage({ copies, onSelectCopy, book, onUpdated,
       {preview && book.coverData && <CoverPreview src={book.coverData} title={book.title} onClose={() => setPreview(false)} />}
       <div>
       <div className="journey-action-row no-print">
-        {family.length > 1 && <div className="journey-copy-tabs">
+        {family.length > 1 && <div className="journey-copy-tabs ml-4">
           {family.map((copy, index) => {
             const active = copy.id === book.id;
             const label = (language === 'mr' ? 'प्रत' : language === 'hi' ? 'प्रति' : 'Copy') + ' ' + (copy.copyNumber || index + 1);
