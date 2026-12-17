@@ -19,8 +19,11 @@ public final class DriveBackupWorker extends Worker {
         if (account.isEmpty() || !prefs.getBoolean("auto", false)) return Result.success();
         BillingClient client = PlayPremium.client(context, (response, items) -> {});
         try {
-            PlayPremium.connect(client).get(30, TimeUnit.SECONDS);
-            if (PlayPremium.active(context,client).get(30, TimeUnit.SECONDS).isEmpty()) return Result.success();
+            // A review grant is valid only in this process, for the verified account, until token expiry.
+            if (!PremiumPlugin.validReviewSession(account)) {
+                PlayPremium.connect(client).get(30, TimeUnit.SECONDS);
+                if (PlayPremium.active(context,client).get(30, TimeUnit.SECONDS).isEmpty()) return Result.success();
+            }
             if (isStopped() || !prefs.getBoolean("auto", false)) return Result.success();
             DriveBackup.upload(context, account);
             prefs.edit().remove("error").apply();

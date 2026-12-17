@@ -14,7 +14,7 @@ import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
 final class ReviewerAccess {
-    private static final String REVIEWER_HASH = "f2a866aaf5cd045eb28f916636397b566a8240914f73f993f11158bec39f6722";
+    private static final String REVIEWER_HASH = "e168359376a7cb8b0c16601b9be0f930e1667b6cf75e100267674bc0215625a8";
 
     private ReviewerAccess() {}
 

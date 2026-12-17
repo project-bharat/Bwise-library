@@ -16,12 +16,12 @@ import '@fontsource/noto-sans-devanagari/900.css';
 import '@fortawesome/fontawesome-free/css/all.min.css';
 import './index.css';
 
-import App from './App';
+import FamilyEntry from './FamilyEntry';
 import { t } from './i18n';
-import { initNative } from './native/init';
+
 
 window.html2pdf = html2pdf;
-initNative();          // status bar, external links, splash
+
 
 class AppRenderBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
@@ -33,4 +33,4 @@ class AppRenderBoundary extends React.Component {
   }
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(<AppRenderBoundary><App /></AppRenderBoundary>);
+ReactDOM.createRoot(document.getElementById('root')).render(<AppRenderBoundary><FamilyEntry /></AppRenderBoundary>);

@@ -30,7 +30,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
     globalThis.crypto.subtle.digest('SHA-256', email).then(digest => {
       if (!current) return;
       const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-      setReviewer(hex === 'f2a866aaf5cd045eb28f916636397b566a8240914f73f993f11158bec39f6722');
+      setReviewer(hex === 'e168359376a7cb8b0c16601b9be0f930e1667b6cf75e100267674bc0215625a8');
     }).catch(() => {});
     return () => { current = false; };
   }, [reviewerAccount]);
@@ -138,7 +138,7 @@ export default function PremiumFlow({ screen, onScreen, onRestored, state, onSta
                 <p className="break-all font-bold text-forest">{state.account}</p>
                 <label className="flex min-h-11 items-center justify-between gap-3 font-bold text-forest">
                   {t('premium.auto')}
-                  <input type="checkbox" checked={state.auto} disabled={busy || state.reviewer} className="h-5 w-5 accent-forest" onChange={event => { const enabled = event.target.checked; run(async () => onState(await libraryPremium.autoBackup({ enabled }))); }} />
+                  <input type="checkbox" checked={state.auto} disabled={busy} className="h-5 w-5 accent-forest" onChange={event => { const enabled = event.target.checked; run(async () => onState(await libraryPremium.autoBackup({ enabled }))); }} />
                 </label>
                 <p className="text-sm text-stone-600">{state.synced
                   ? t('premium.lastSync', { date: formatLocaleDate(state.synced, { dateStyle: 'medium', timeStyle: 'short' }, language) })

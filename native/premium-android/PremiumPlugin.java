@@ -31,7 +31,7 @@ public final class PremiumPlugin extends Plugin {
     private final Map<String, BillingFlowParams.ProductDetailsParams> offers = new ConcurrentHashMap<>();
     private BillingClient billing;
     private volatile String activePlan = "";
-    private volatile long reviewUntil;
+    private static volatile long reviewUntil;
     private long pendingReviewUntil;
     private CompletableFuture<Void> connection;
     private PluginCall pendingPurchase;
@@ -40,7 +40,41 @@ public final class PremiumPlugin extends Plugin {
     private String displayName, photo;
     private ActivityResultLauncher<IntentSenderRequest> authorizationLauncher;
 
+    private PluginCall pendingAdult;
+    private ActivityResultLauncher<android.content.Intent> adultLauncher;
+
+    @SuppressWarnings("deprecation")
+    @PluginMethod public void verifyDeviceOwner(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (pendingAdult != null || adultLauncher == null) { call.reject("busy"); return; }
+            try {
+                android.app.KeyguardManager km = getContext().getSystemService(android.app.KeyguardManager.class);
+                android.content.Intent intent = km.createConfirmDeviceCredentialIntent("Bwise Library", "Parent or guardian");
+                if (intent == null) { call.reject("screenLockRequired"); return; }
+                pendingAdult = call;
+                adultLauncher.launch(intent);
+            } catch (Exception e) { pendingAdult = null; call.reject("unavailable"); }
+        });
+    }
+
+    @PluginMethod public void pauseForFamilyShelf(PluginCall call) {
+        reviewUntil = 0;
+        WorkManager work = WorkManager.getInstance(getContext());
+        work.cancelUniqueWork(WORK);
+        work.cancelUniqueWork(SuggestionWorker.STORE);
+        DriveBackup.prefs(getContext()).edit().putBoolean("auto", false).apply();
+        call.resolve();
+    }
+
     @Override public void load() {
+        getActivity().runOnUiThread(() -> adultLauncher = getActivity().getActivityResultRegistry()
+            .register("bwise-owner", new ActivityResultContracts.StartActivityForResult(), result -> {
+                PluginCall call = pendingAdult;
+                pendingAdult = null;
+                if (call == null) return;
+                if (result.getResultCode() == Activity.RESULT_OK) call.resolve();
+                else call.reject("cancelled");
+            }));
         billing = PlayPremium.client(getContext(), this::purchaseFinished);
         getActivity().runOnUiThread(() -> authorizationLauncher = getActivity().getActivityResultRegistry()
             .register("bwise-drive-authorization", new ActivityResultContracts.StartIntentSenderForResult(), result -> {
@@ -74,9 +108,12 @@ public final class PremiumPlugin extends Plugin {
         return future;
     }
 
+    static boolean validReviewSession(String account) {
+        return reviewUntil > System.currentTimeMillis() && ReviewerAccess.matches(account);
+    }
+
     private boolean hasReviewAccess() {
-        return reviewUntil > System.currentTimeMillis()
-            && ReviewerAccess.matches(DriveBackup.prefs(getContext()).getString("account", ""));
+        return validReviewSession(DriveBackup.prefs(getContext()).getString("account", ""));
     }
 
     private CompletableFuture<Boolean> active() {
@@ -369,7 +406,7 @@ public final class PremiumPlugin extends Plugin {
     }
 
     @PluginMethod public void autoBackup(PluginCall call) {
-        if (hasReviewAccess()) { call.reject("requiresPro"); return; }
+
         withCloud(call, account -> {
             boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
             WorkManager work = WorkManager.getInstance(getContext());
